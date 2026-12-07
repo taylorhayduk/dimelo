@@ -26,6 +26,7 @@
     "test:web": "vitest run --project web",
     "test:workflows": "vitest run --project workflows",
     "test:db": "vitest run --project db",
+    "test:corpus": "vitest run --project corpus",
     "test:testkit": "vitest run --project testkit",
     "test:watch": "vitest",
     "test:compose": "TEST_DATABASE_URL=postgres://dimelo:dimelo@localhost:5432/postgres vitest run",

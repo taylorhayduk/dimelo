@@ -25,7 +25,7 @@ describe("migrate and seed", () => {
   it("are safe to run again on an up-to-date database", async () => {
     expect(await migrate(tdb.url)).toEqual([]);
     const before = (await pool.query("SELECT count(*)::int AS n FROM vocab_items")).rows[0].n;
-    expect(await seed(tdb.url)).toBe(before);
+    expect(await seed(tdb.url)).toEqual({ upserted: before, pruned: 0 });
     expect((await pool.query("SELECT count(*)::int AS n FROM vocab_items")).rows[0].n).toBe(before);
   });
 });

@@ -13,5 +13,8 @@
     "check": "tsx scripts/generate.ts --check",
     "test": "vitest run",
     "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@dimelo/testkit": "^0.1.0"
   }
 }

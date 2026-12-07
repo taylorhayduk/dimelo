@@ -9,6 +9,7 @@ npm test                 # every app, one Vitest run
 npm run test:web         # just apps/web
 npm run test:workflows   # just apps/workflows
 npm run test:db          # just packages/db
+npm run test:corpus      # just packages/corpus (no database)
 npm run test:watch       # re-run on save
 ```
 

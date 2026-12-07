@@ -2,14 +2,16 @@
 // Safe to run on every deploy. Items dropped from the corpus are deleted only if no
 // fact references them, so the append-only ledger is never touched.
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import type { VocabItem } from "@dimelo/corpus/types";
 import { createPool } from "./index.js";
 
 type Corpus = { version: number; items: VocabItem[] };
 
 export async function loadCorpus(): Promise<Corpus> {
-  const path = fileURLToPath(import.meta.resolve("@dimelo/corpus/vocab.v1.json"));
+  // createRequire rather than import.meta.resolve: Vitest's module runner
+  // doesn't support import.meta.resolve, and this runs in test global setup.
+  const path = createRequire(import.meta.url).resolve("@dimelo/corpus/vocab.v1.json");
   return JSON.parse(await readFile(path, "utf8"));
 }
 
