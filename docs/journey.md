@@ -1,0 +1,52 @@
+# Build log
+
+A running log of what was built, why, what broke, and how it got fixed. Newest entries at the bottom.
+
+## 2026-12-07: Scaffold, schema, local workflows
+
+**Goal for the day:** a monorepo that runs entirely on a laptop: an Express web service, a Render Workflows service under the local dev server, and Postgres, with the vocab schema in place. Grammar and mistakes are deliberately out of scope for now.
+
+### Layout
+
+An npm-workspaces monorepo, following Render's [monorepo guide](https://render.com/docs/monorepo-support): each deployable app gets its own directory, so each Render service can set `rootDir` and `buildFilter` and only redeploy when its own files change.
+
+```
+apps/web         Express 5 + Better Auth (Render web service)
+apps/workflows   Render Workflows tasks (Render workflow service)
+apps/site        This write-up, built with VitePress (Render static site)
+packages/db      Schema (plain SQL migrations), seed, shared Postgres helpers
+docs/            Markdown that the site renders
+```
+
+### Verify, don't guess
+
+Before writing workflow code I read the current Workflows docs and the published SDK itself (`@renderinc/sdk@1.14.0`, unpacked from npm). What I confirmed:
+
+- Tasks: `import { task, type TaskContext } from "@renderinc/sdk/workflows"`. `task(options, fn)` returns `{ name, func }`, and every task takes `TaskContext` first.
+- Retries: `retry: { maxRetries, waitDurationMs, backoffScaling }`. Timeouts: `timeoutSeconds`, 30 to 86400.
+- Durable flows (`flow()` with `ctx.step`) exist in this SDK version. They're the natural fit for the later transcribe, grade, append pipeline.
+- Starting runs from another service: `new Render().workflows.startTask("<workflow-slug>/<task>", [args])`, which returns a run with `taskRunId`. `taskRunEvents([...ids])` streams run events over SSE, which is what will feed results to the browser later.
+- Local dev: `render workflows dev -- <start command>` serves tasks on `localhost:8120`. Clients opt in with `RENDER_USE_LOCAL_DEV=true`.
+- The task server auto-starts when `RENDER_SDK_SOCKET_PATH` is set, so the entry file just imports the tasks.
+
+### Schema: an append-only ledger
+
+`vocab_facts` holds one row per time a user used a word, correct or not, referencing `"user"(id)`. It's enforced append-only in the database, not just by convention: a trigger refuses `UPDATE` and `TRUNCATE`, and `DELETE` works only inside a transaction that opts in with `SET LOCAL dimelo.allow_ledger_delete = 'on'`. That opt-in is used by exactly one code path, "reset my ledger".
+
+Migrations are plain SQL files applied in order under a Postgres advisory lock, so two deploys can't race. No ORM: the schema is short and the SQL is the documentation.
+
+### Auth: Better Auth, in our own Postgres
+
+The brief was "as lazy as possible." Hosted auth (Clerk, Supabase Auth) is quick to wire up, but it needs an account and API keys, which breaks the one-click template promise: a fresh fork has to deploy with zero keys. Better Auth runs as a library inside the Express app and stores users and sessions in the same Postgres, so it costs nothing and needs only a generated secret, which a Blueprint can create with `generateValue: true`.
+
+It worked first try against a hand-written schema (the Better Auth CLI wouldn't install, see below): sign up, session cookie, `GET /api/me`.
+
+### What broke
+
+- **`npm i -D @better-auth/cli` crashed npm** with `Cannot read properties of null (reading 'edgesOut')`. I wrote the four Better Auth tables by hand from its documented core schema instead, and confirmed sign-up and sessions work against them. Not a Render issue.
+- **The Render CLI couldn't be installed in my sandboxed build environment.** It ships through GitHub release assets and Homebrew, and that environment can't reach either. Everything up to the SDK call is verified there. `render workflows dev` itself still needs a run on a normal laptop. Logged in the friction log because coding agents often run in exactly this kind of sandbox.
+- **With the local workflow server down, the SDK throws a bare `TypeError: fetch failed`.** The web service now catches that and returns a 503 that says which URL it tried and the command to start the server.
+
+<Screenshot name="local-dev-three-terminals" caption="Local dev: Postgres, the web service, and render workflows dev side by side" />
+
+<Screenshot name="local-workflow-run" caption="A recordVocabFact run in the local workflow server" />

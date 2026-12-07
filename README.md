@@ -1,0 +1,33 @@
+# Dímelo
+
+A spoken English-to-Spanish trainer built on [Render Workflows](https://render.com/docs/workflows). You answer out loud, move straight to the next card, and grading happens in the background.
+
+> Work in progress. This is the scaffold: monorepo, schema, auth, and local workflows. The full template README comes later.
+
+## Repo layout
+
+| Path | What it is | Render service |
+| --- | --- | --- |
+| `apps/web` | Express 5 API and pages, Better Auth (email + password) | Web service |
+| `apps/workflows` | Workflow tasks (`dbPing`, `recordVocabFact`) | Workflow service |
+| `apps/site` | "How I built this" write-up (VitePress) | Static site |
+| `packages/db` | SQL migrations, vocab seed, Postgres helpers | – |
+| `docs/` | Markdown for the write-up: [build log](docs/journey.md), [friction log](docs/friction-log.md) | – |
+
+## Run it locally
+
+You need Node 22+, Docker, and the [Render CLI](https://render.com/docs/cli) 2.35.0 or later.
+
+```bash
+cp .env.example .env
+npm install
+npm run db:setup          # starts Postgres in Docker, migrates, seeds 157 vocab items
+npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
+npm run dev:web           # terminal 2: http://localhost:3000
+```
+
+Open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordVocabFact` workflow run, and the run appends the fact to the ledger. **List facts** reads it back. **Workflow → DB ping** checks that a workflow run can reach Postgres.
+
+## The ledger
+
+`vocab_facts` is append-only, enforced in Postgres: `UPDATE` and `TRUNCATE` are refused by a trigger, and `DELETE` only works in a transaction that runs `SET LOCAL dimelo.allow_ledger_delete = 'on'` (the "reset my ledger" path).
