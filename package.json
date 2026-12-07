@@ -1,0 +1,33 @@
+{
+  "name": "dimelo",
+  "private": true,
+  "description": "Spoken English-to-Spanish trainer on Render Workflows: a one-click Render template.",
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "apps/workflows",
+    "packages/db"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run migrate -w @dimelo/db",
+    "db:seed": "npm run seed -w @dimelo/db",
+    "db:setup": "npm run db:up && npm run db:migrate && npm run db:seed",
+    "dev:web": "npm run dev -w @dimelo/web",
+    "dev:workflows": "cd apps/workflows && render workflows dev -- npm run dev",
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
