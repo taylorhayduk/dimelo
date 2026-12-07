@@ -1,0 +1,14 @@
+# Dímelo Blueprint. One file for every service; see https://render.com/docs/blueprint-spec
+# The web service, workflow and Postgres are added around this as they're deployed.
+services:
+  # "How I built and deployed this" tutorial, built from docs/ with VitePress.
+  - type: web
+    runtime: static
+    name: dimelo-docs
+    rootDir: apps/site                 # monorepo: commands run from here
+    buildCommand: npm ci && npm run build
+    staticPublishPath: .vitepress/dist # relative to rootDir
+    buildFilter:
+      paths:                           # always relative to the repo root
+        - apps/site/**
+        - docs/**                      # content lives outside rootDir

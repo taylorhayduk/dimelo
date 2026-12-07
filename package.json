@@ -20,7 +20,9 @@
     "dev:web": "npm run dev -w @dimelo/web",
     "dev:workflows": "cd apps/workflows && render workflows dev -- npm run dev",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:site": "npm run dev --prefix apps/site",
+    "build:site": "npm run build --prefix apps/site"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
