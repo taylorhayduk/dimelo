@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dímelo (dev)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; color: #1a1a1a; }
+    input, button { font: inherit; padding: .4rem .6rem; margin: .2rem 0; }
+    pre { background: #f4f4f5; padding: 1rem; overflow: auto; border-radius: 6px; }
+    fieldset { border: 1px solid #ddd; border-radius: 6px; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Dímelo <small>(dev harness)</small></h1>
+  <p>Scaffold check: sign up, record a vocab fact through a workflow run, read the ledger back.</p>
+
+  <fieldset>
+    <legend>Account</legend>
+    <input id="name" placeholder="Name" value="Demo" />
+    <input id="email" placeholder="Email" value="demo@example.com" />
+    <input id="password" type="password" placeholder="Password" value="demo-password-123" />
+    <br />
+    <button data-act="signup">Sign up</button>
+    <button data-act="signin">Sign in</button>
+    <button data-act="me">Who am I?</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Ledger</legend>
+    <input id="item" value="vocab.casa" />
+    <button data-act="right">Record ✓</button>
+    <button data-act="wrong">Record ✗</button>
+    <button data-act="facts">List facts</button>
+    <button data-act="reset">Reset my ledger</button>
+    <button data-act="ping">Workflow → DB ping</button>
+  </fieldset>
+
+  <pre id="out">…</pre>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const call = async (method, url, body) => {
+      const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    };
+    const acts = {
+      signup: () => call("POST", "/api/auth/sign-up/email", { name: $("name").value, email: $("email").value, password: $("password").value }),
+      signin: () => call("POST", "/api/auth/sign-in/email", { email: $("email").value, password: $("password").value }),
+      me: () => call("GET", "/api/me"),
+      right: () => call("POST", "/api/facts", { vocabItemId: $("item").value, correct: true }),
+      wrong: () => call("POST", "/api/facts", { vocabItemId: $("item").value, correct: false }),
+      facts: () => call("GET", "/api/facts"),
+      reset: () => call("POST", "/api/ledger/reset"),
+      ping: () => call("GET", "/api/workflows/ping"),
+    };
+    document.addEventListener("click", async (e) => {
+      const act = e.target.dataset?.act;
+      if (!act) return;
+      $("out").textContent = "…";
+      $("out").textContent = JSON.stringify(await acts[act](), null, 2);
+    });
+  </script>
+</body>
+</html>
