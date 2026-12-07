@@ -4,3 +4,5 @@ dist/
 .env.local
 *.log
 .DS_Store
+apps/site/.vitepress/dist/
+apps/site/.vitepress/cache/

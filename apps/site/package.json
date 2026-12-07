@@ -1,0 +1,17 @@
+{
+  "name": "dimelo-site",
+  "private": true,
+  "description": "The \"How I built and deployed this\" tutorial for Dímelo, generated from ../docs",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev .",
+    "build": "vitepress build .",
+    "preview": "vitepress preview ."
+  },
+  "engines": { "node": ">=20" },
+  "devDependencies": {
+    "mermaid": "^11.17.2",
+    "vitepress": "1.6.4",
+    "vitepress-plugin-mermaid": "^2.0.17"
+  }
+}
