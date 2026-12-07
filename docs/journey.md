@@ -50,3 +50,17 @@ It worked first try against a hand-written schema (the Better Auth CLI wouldn't 
 <Screenshot name="local-dev-three-terminals" caption="Local dev: Postgres, the web service, and render workflows dev side by side" />
 
 <Screenshot name="local-workflow-run" caption="A recordVocabFact run in the local workflow server" />
+
+### The vocab corpus, without spending tokens
+
+The first seed was a hand-typed placeholder. For the real corpus I wanted three things: free to regenerate, reproducible, and reviewable as a diff. That ruled out "ask an LLM for 150 words."
+
+Instead, `packages/corpus` builds it from open data: lemmatized subtitle frequencies (spoken Spanish, which suits a speaking trainer) and English Wiktionary glosses, both from [doozan/spanish_data](https://github.com/doozan/spanish_data), pinned to a commit and checked by SHA-256. A small pure function filters to nouns, verbs, adjectives and adverbs, picks the first current sense, and scores priority from log frequency. Where Wiktionary's first sense isn't the everyday one (`deber` comes out as "to owe"), a committed `curation.json` overrides it, with a reason per entry. There are 18 of those for 150 words.
+
+`npm run corpus:check` rebuilds and fails if the committed JSON drifts, so the data and the code that made it can't disagree. The data is CC BY-SA, credited in `packages/corpus/NOTICE.md`.
+
+What tripped me up:
+
+- **Wiktionary prose leaks into glosses.** `ir` came out as "to go, can sometimes be translated with to come" and `venir` as a section heading. The parser now skips heading senses, inline `[+con]` grammar notes and usage-note fragments, with a unit test for each case.
+- **Gendered pairs share a lemma.** The frequency data counts `madre` under `padre`, which would let "madre" pass as an answer to "father". Noun forms that start differently from the lemma are dropped.
+- **`ser` and `estar` are both "to be".** The generator flags any items that share an English prompt in `ambiguousWith`; for this pair, an override gives the card the distinction, matching what the placeholder did by hand.
