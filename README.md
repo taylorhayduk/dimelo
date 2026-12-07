@@ -11,7 +11,8 @@ A spoken English-to-Spanish trainer built on [Render Workflows](https://render.c
 | `apps/web` | Express 5 API and pages, Better Auth (email + password) | Web service |
 | `apps/workflows` | Workflow tasks (`dbPing`, `recordVocabFact`) | Workflow service |
 | `apps/site` | "How I built this" write-up (VitePress) | Static site |
-| `packages/db` | SQL migrations, vocab seed, Postgres helpers | – |
+| `packages/corpus` | Vocab corpus generated from open frequency and Wiktionary data (no LLM) | – |
+| `packages/db` | SQL migrations, seed script, Postgres helpers | – |
 | `docs/` | Markdown for the write-up: [build log](docs/journey.md), [friction log](docs/friction-log.md) | – |
 
 ## Run it locally
@@ -21,7 +22,7 @@ You need Node 22+, Docker, and the [Render CLI](https://render.com/docs/cli) 2.3
 ```bash
 cp .env.example .env
 npm install
-npm run db:setup          # starts Postgres in Docker, migrates, seeds 157 vocab items
+npm run db:setup          # starts Postgres in Docker, migrates, seeds 150 vocab items
 npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
 npm run dev:web           # terminal 2: http://localhost:3000
 ```
