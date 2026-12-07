@@ -1,0 +1,27 @@
+{
+  "name": "@dimelo/testkit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared test helpers: throwaway Postgres, fake Workflows contexts, zero-token guard.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./postgres": "./src/postgres.ts",
+    "./workflows": "./src/workflows.ts",
+    "./no-network": "./src/no-network.ts",
+    "./global-setup": "./src/global-setup.ts",
+    "./fixtures": "./src/fixtures.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@dimelo/db": "^0.1.0",
+    "@testcontainers/postgresql": "^12.2.2",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@renderinc/sdk": "^1.14.0"
+  }
+}

@@ -7,7 +7,8 @@
     "apps/web",
     "apps/workflows",
     "packages/corpus",
-    "packages/db"
+    "packages/db",
+    "packages/testkit"
   ],
   "engines": {
     "node": ">=22"
@@ -20,8 +21,13 @@
     "db:setup": "npm run db:up && npm run db:migrate && npm run db:seed",
     "dev:web": "npm run dev -w @dimelo/web",
     "dev:workflows": "cd apps/workflows && render workflows dev -- npm run dev",
-    "test": "npm test --workspaces --if-present",
+    "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:web": "vitest run --project web",
+    "test:workflows": "vitest run --project workflows",
+    "test:db": "vitest run --project db",
+    "test:testkit": "vitest run --project testkit",
+    "test:watch": "vitest",
     "dev:site": "npm run dev --prefix apps/site",
     "build:site": "npm run build --prefix apps/site",
     "corpus:generate": "npm run generate -w @dimelo/corpus",
