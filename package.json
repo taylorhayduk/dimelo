@@ -6,6 +6,7 @@
   "workspaces": [
     "apps/web",
     "apps/workflows",
+    "packages/corpus",
     "packages/db"
   ],
   "engines": {
@@ -22,7 +23,9 @@
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:site": "npm run dev --prefix apps/site",
-    "build:site": "npm run build --prefix apps/site"
+    "build:site": "npm run build --prefix apps/site",
+    "corpus:generate": "npm run generate -w @dimelo/corpus",
+    "corpus:check": "npm run check -w @dimelo/corpus"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

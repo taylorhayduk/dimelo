@@ -1,0 +1,142 @@
+{
+  "exclude": {
+    "mi/n": "The subtitle counts are the possessive 'my' (a determiner); the noun is the Greek letter mu."
+  },
+  "glossOverrides": {
+    "ser/v": {
+      "en": [
+        "to be (identity, traits)"
+      ],
+      "reason": "Both ser and estar gloss as 'to be'; the card needs the distinction."
+    },
+    "estar/v": {
+      "en": [
+        "to be (state, location)"
+      ],
+      "reason": "Both ser and estar gloss as 'to be'; the card needs the distinction."
+    },
+    "haber/v": {
+      "en": [
+        "there is",
+        "there are",
+        "to have (done)"
+      ],
+      "reason": "Learners meet haber as hay and as the auxiliary, not as 'to have' (that is tener)."
+    },
+    "deber/v": {
+      "en": [
+        "must",
+        "should",
+        "to owe"
+      ],
+      "reason": "Wiktionary's first sense is 'to owe'; in speech it is mostly 'must/should'."
+    },
+    "ya/adv": {
+      "en": [
+        "already",
+        "now",
+        "yet"
+      ],
+      "reason": "First sense 'yet' hides the everyday meaning 'already'."
+    },
+    "encontrar/v": {
+      "en": [
+        "to find",
+        "to meet"
+      ],
+      "reason": "First sense 'to meet' hides the everyday meaning 'to find'."
+    },
+    "llevar/v": {
+      "en": [
+        "to carry",
+        "to take",
+        "to wear"
+      ],
+      "reason": "First sense 'to take somewhere' is too narrow."
+    },
+    "llamar/v": {
+      "en": [
+        "to call",
+        "to summon"
+      ],
+      "reason": "Put the everyday meaning first."
+    },
+    "quedar/v": {
+      "en": [
+        "to stay",
+        "to remain",
+        "to be left"
+      ],
+      "reason": "First sense 'to be' collides with ser and estar."
+    },
+    "gustar/v": {
+      "en": [
+        "to like",
+        "to please"
+      ],
+      "reason": "Wiktionary's first sense is a usage note, not a gloss."
+    },
+    "esperar/v": {
+      "en": [
+        "to wait",
+        "to hope",
+        "to expect"
+      ],
+      "reason": "Put the most common sense first."
+    },
+    "tratar/v": {
+      "en": [
+        "to try (tratar de)",
+        "to treat",
+        "to deal with"
+      ],
+      "reason": "In speech tratar is mostly 'tratar de', to try."
+    },
+    "pedir/v": {
+      "en": [
+        "to ask for",
+        "to order",
+        "to request"
+      ],
+      "reason": "First sense 'to ask for something' reads poorly as a prompt."
+    },
+    "hoy/adv": {
+      "en": [
+        "today"
+      ],
+      "reason": "'tonight' is a regional sense."
+    },
+    "mañana/n": {
+      "en": [
+        "morning"
+      ],
+      "reason": "Strip the article from 'the morning'; 'tomorrow' is the adverb."
+    },
+    "cuenta/n": {
+      "en": [
+        "bill",
+        "account",
+        "count"
+      ],
+      "reason": "First sense 'count/tally' is not the everyday meaning."
+    },
+    "seguro/adj": {
+      "en": [
+        "sure",
+        "safe",
+        "secure"
+      ],
+      "reason": "In speech seguro is mostly 'sure'."
+    },
+    "cierto/adj": {
+      "en": [
+        "certain",
+        "true"
+      ],
+      "reason": "Put the closer English cognate first."
+    }
+  },
+  "include": {
+    "bueno/adj": "Too common to leave out; the source flags it DUPLICATE because of the noun buena."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@dimelo/corpus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vocab seed data for Dímelo, generated from open frequency and Wiktionary data. No LLM, no API keys.",
+  "exports": {
+    "./vocab.v1.json": "./data/vocab.v1.json",
+    "./types": "./src/types.ts"
+  },
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "check": "tsx scripts/generate.ts --check",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  }
+}
