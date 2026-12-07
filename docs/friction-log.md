@@ -52,3 +52,39 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Actual:** no install path. The SDK installs from npm, but the local task server it depends on can't be installed, so workflow code can't be exercised locally.
 
 **Suggested fix:** publish the CLI (or just the local workflow server) as an npm package, such as `npx @render/cli workflows dev`, the way many platform CLIs do. That also makes it a `devDependency` that pins its version alongside the SDK.
+
+## 4. No guidance or test context for unit testing workflow tasks
+
+- **Area:** Workflows docs, `@renderinc/sdk` 1.14.0
+- **Status:** reproduced
+
+**Steps to reproduce**
+
+1. Write a task with `task({ name }, async (ctx, ...args) => …)` that calls `ctx.run(otherTask, …)`, or a flow that uses `ctx.step`.
+2. Look for how to test it in a normal test runner (Vitest, Jest, pytest).
+
+**Expected:** a "Testing your tasks" section in the docs, and a test context exported by the SDK (for example `createTestTaskContext()` / `createTestFlowContext()` from `@renderinc/sdk/workflows/testing`) that runs subtasks and steps inline.
+
+**Actual:** the local development page covers `render workflows dev` and the CLI only, and says nothing about unit tests. The only hint is a doc comment on `TaskDefinition.func` in the SDK's type definitions: "Invoke it directly to run the task in-process against a context you supply, which is how tasks are exercised in unit tests." No such context is exported, so every project writes its own fake `TaskContext`/`FlowContext`. Flows are also unsupported by the local dev server, so without a fake context a flow can't be run locally at all.
+
+**Suggested fix:** export a small in-process test context from the SDK, and add a testing section to the docs that shows calling `myTask.func(ctx, …)`.
+
+**Workaround in this repo:** `packages/testkit/src/workflows.ts` (about 60 lines), described in [Testing](./testing.md).
+
+## 5. `new Render()` throws at construction without `RENDER_API_KEY`
+
+- **Area:** `@renderinc/sdk` 1.14.0 client
+- **Status:** reproduced
+
+**Steps to reproduce**
+
+1. In a web service, write `const render = new Render();` at module level (the pattern in the SDK README).
+2. Import that module from a test, a script, or any process that has no `RENDER_API_KEY` and doesn't set `RENDER_USE_LOCAL_DEV=true`.
+
+**Expected:** construction succeeds, and a missing token fails the first API call with a clear error.
+
+**Actual:** `RenderError: API token is required` is thrown at import time, so every module that transitively imports the client fails to load, including test files that never start a run.
+
+**Suggested fix:** check the token lazily on the first request, or document constructing the client on first use.
+
+**Workaround in this repo:** `apps/web/src/workflows.ts` creates the client on first use.

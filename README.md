@@ -29,6 +29,15 @@ npm run dev:web           # terminal 2: http://localhost:3000
 
 Open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordVocabFact` workflow run, and the run appends the fact to the ledger. **List facts** reads it back. **Workflow → DB ping** checks that a workflow run can reach Postgres.
 
+## Run the tests
+
+```bash
+npm test                 # every app (starts a throwaway Postgres in Docker)
+npm run test:web         # or test:workflows, test:db: one app on its own
+```
+
+Tests use real Postgres (a fresh database per test file), run workflow tasks in-process without Render, fake auth except in one real Better Auth test, and block every network call so they can't spend AI tokens. See [docs/testing.md](docs/testing.md).
+
 ## The ledger
 
 `vocab_facts` is append-only, enforced in Postgres: `UPDATE` and `TRUNCATE` are refused by a trigger, and `DELETE` only works in a transaction that runs `SET LOCAL dimelo.allow_ledger_delete = 'on'` (the "reset my ledger" path).

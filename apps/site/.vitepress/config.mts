@@ -42,6 +42,7 @@ export default withMermaid(
           items: [
             { text: 'Build log', link: '/journey' },
             { text: 'Friction log', link: '/friction-log' },
+            { text: 'Testing', link: '/testing' },
           ],
         },
       ],

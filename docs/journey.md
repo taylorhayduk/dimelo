@@ -64,3 +64,19 @@ What tripped me up:
 - **Wiktionary prose leaks into glosses.** `ir` came out as "to go, can sometimes be translated with to come" and `venir` as a section heading. The parser now skips heading senses, inline `[+con]` grammar notes and usage-note fragments, with a unit test for each case.
 - **Gendered pairs share a lemma.** The frequency data counts `madre` under `padre`, which would let "madre" pass as an answer to "father". Noun forms that start differently from the lemma are dropped.
 - **`ser` and `estar` are both "to be".** The generator flags any items that share an English prompt in `ambiguousWith`; for this pair, an override gives the card the distinction, matching what the placeholder did by hand.
+
+## 2026-12-07: Isolated tests for every service
+
+The goal: test each service fully and on its own, with zero API keys and zero tokens, so a fresh fork can run `npm test` and trust it.
+
+**Choices.** Vitest, because it runs TypeScript ESM with no build step and has first-class multi-project runs: one root config lists every app, and each app keeps its own config so `npm run test:web` runs it alone. For Postgres I wanted the real thing, not mocks, because the interesting rules (the append-only ledger triggers) live in the database. A global setup starts one disposable Postgres per run (Testcontainers, or any server in `TEST_DATABASE_URL`), migrates and seeds a template database once, and each test file clones its own copy with `CREATE DATABASE … TEMPLATE`. That takes milliseconds, so files run in parallel with no shared state.
+
+**Workflows without Render.** The SDK's `task()` returns `{ name, func }`, and a doc comment in its types says `func` is how tasks are meant to be unit tested, but the SDK ships no test context and the docs don't mention testing (friction log #4). So the repo has a tiny fake `TaskContext` and `FlowContext` in `packages/testkit`. Flows matter most here: `render workflows dev` doesn't run flows at all, so the fake context is the only local way to exercise `gradeAnswer` once it exists.
+
+**Auth and tokens.** The web routes moved into a `createApp()` factory that takes its collaborators, so tests swap in a header-based fake user and a recording `startTask`. One test still runs real Better Auth end to end, since it lives in our own Postgres and costs nothing. Every test process forces the fake AI provider, deletes provider keys, and blocks `fetch` to anything but localhost.
+
+**What broke.** The first web test run failed on import: `new Render()` throws without `RENDER_API_KEY` (friction log #5). The client is now created on first use. And dropping a test database with `WITH (FORCE)` killed the workflow task's still-open pool, which surfaced as an unhandled error, so tasks gained a `closeDb()`.
+
+Result: 33 tests across four projects, about two seconds against a running Postgres.
+
+<Screenshot name="tests-green" caption="npm test: every project green, no API keys set" />
