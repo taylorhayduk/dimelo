@@ -15,5 +15,8 @@
   "dependencies": {
     "@dimelo/corpus": "^0.1.0",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@dimelo/testkit": "^0.1.0"
   }
 }
