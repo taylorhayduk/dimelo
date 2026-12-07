@@ -15,6 +15,8 @@ export default withMermaid(
     description: 'How I built and deployed a spoken Spanish trainer on Render Workflows, Postgres and Express.',
     lang: 'en-US',
     cleanUrls: true,
+    // Tutorials link to the local dev server; every other dead link still fails the build.
+    ignoreDeadLinks: 'localhostLinks',
     lastUpdated: true,
     head: [['link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }]],
     themeConfig: {
