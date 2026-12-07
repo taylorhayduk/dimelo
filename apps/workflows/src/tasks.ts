@@ -6,6 +6,12 @@ import * as handlers from "./handlers.js";
 let pool: ReturnType<typeof createPool> | undefined;
 const db = () => (pool ??= createPool());
 
+/** Close the task process's pool. Tests call it before dropping their database. */
+export async function closeDb() {
+  await pool?.end();
+  pool = undefined;
+}
+
 /**
  * Smoke test: proves a workflow run can reach Postgres.
  * On Render this answers whether runs reach the database over the private
