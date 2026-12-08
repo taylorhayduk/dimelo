@@ -166,3 +166,13 @@ That run failed, and it was the right kind of failure: my Mac still had a copy f
 - **It shows why bad input shouldn't throw.** That run took 6.7 seconds to fail because the database error was thrown, so the task's retry policy ran it again with backoff, and retrying could never fix a bad id. The current `recordFacts` task validates against the corpus first and returns `{ recorded: false, reason }` without retrying.
 
 <Screenshot name="local-dev-verified" caption="render workflows dev logging runs started from the web service" />
+
+### The corpus grows to C1, and stops being Spanish-only
+
+Taylor's next ask was "the entire language up to C1", for any language. The generator now reads a per-language manifest (`data/<id>/corpus.json`: pinned sources, which adapter, CEFR bands) and runs the same pure build for every language. Spanish went from 150 words to 8,000 lemmas, A1 through C1, still with zero LLM tokens.
+
+There's no open CEFR-graded Spanish word list we can ship, so levels come from frequency bands, sized from published vocabulary-per-level estimates. That's honest about being approximate: subtitle frequency puts `víctima` in A1.
+
+A second adapter reads kaikki.org's Wiktextract dumps, which cover every Wiktionary language in one format, and folds subtitle word forms into lemmas through Wiktionary's own form-of links. It carries pinyin, vowelled Arabic and Arabic roots, and is unit-tested on Mandarin and Arabic fixtures. I didn't build real Mandarin or Arabic corpora yet: kaikki.org is blocked from my sandboxed build environment (another friction-log entry for agents in sandboxes), and Taylor chose Spanish only for now.
+
+Scaling up exposed new noise: English loanwords from subtitles (`house`, `baby`), slang Wiktionary doesn't tag, and fixed phrases (`embargo` is almost always `sin embargo`). Those are 15 more `curation.json` entries, each with a reason.
