@@ -20,6 +20,7 @@
     "db:migrate": "npm run migrate -w @dimelo/db",
     "db:setup": "npm run db:up && npm run db:migrate",
     "dev:web": "npm run dev -w @dimelo/web",
+    "regrade": "npm run regrade -w @dimelo/web",
     "dev:workflows": "node scripts/check-render-cli.mjs && cd apps/workflows && render workflows dev -- npm run dev",
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",

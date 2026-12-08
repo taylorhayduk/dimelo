@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
     "start": "tsx src/server.ts",
+    "regrade": "tsx --env-file-if-exists=../../.env src/regrade.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

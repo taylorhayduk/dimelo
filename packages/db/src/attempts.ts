@@ -66,6 +66,8 @@ export type Attempt = {
   feedback: string | null;
   grader: string | null;
   error: string | null;
+  /** How many grading runs failed. A new run after a failure gets a fresh idempotency key from this. */
+  failures: number;
   runId: string | null;
   createdAt: Date;
   gradedAt: Date | null;
@@ -73,15 +75,24 @@ export type Attempt = {
 
 export type AttemptEventKind = "run_started" | "transcribed" | "graded" | "failed";
 
-// The attempt row plus its latest event of each kind. At most one terminal event
-// (graded | failed) exists per attempt: a unique index guarantees it.
+// The attempt row plus its latest event of each kind. Status comes from the
+// deciding event: 'graded' if there is one (at most one: a unique index), else the
+// latest of 'failed' and 'run_started' (a failure followed by a new run is pending
+// again: failed answers can be graded again from their saved audio).
+const STATUS = `CASE t.kind WHEN 'graded' THEN 'graded' WHEN 'failed' THEN 'failed' ELSE 'pending' END`;
 const SELECT = `a.id::text, a.user_id, a.kind, a.card_id, a.card, a.source, a.typed_answer, a.audio_type,
   coalesce(octet_length(a.audio), 0) AS audio_bytes, a.outcome, a.latency_ms, a.hint_used, a.shown_at,
   a.corpus_version, a.created_at,
   (SELECT e.run_id FROM attempt_events e WHERE e.attempt_id = a.id AND e.kind = 'run_started' ORDER BY e.id DESC LIMIT 1) AS run_id,
   (SELECT e.transcript FROM attempt_events e WHERE e.attempt_id = a.id AND e.kind = 'transcribed' ORDER BY e.id DESC LIMIT 1) AS transcript,
-  coalesce(t.kind, 'pending') AS status, t.correct, t.feedback, t.grader, t.error, t.created_at AS graded_at`;
-const FROM = `attempts a LEFT JOIN attempt_events t ON t.attempt_id = a.id AND t.kind IN ('graded','failed')`;
+  (SELECT count(*)::int FROM attempt_events e WHERE e.attempt_id = a.id AND e.kind = 'failed') AS failures,
+  ${STATUS} AS status, t.correct, t.feedback, t.grader, t.error,
+  CASE WHEN t.kind IN ('graded','failed') THEN t.created_at END AS graded_at`;
+const FROM = `attempts a LEFT JOIN LATERAL (
+    SELECT e.* FROM attempt_events e
+     WHERE e.attempt_id = a.id AND e.kind IN ('graded','failed','run_started')
+     ORDER BY (e.kind = 'graded') DESC, e.id DESC LIMIT 1
+  ) t ON true`;
 
 export async function createAttempt(db: pg.Pool, a: NewAttempt): Promise<Attempt> {
   const typed = "typedAnswer" in a ? a.typedAnswer : null;
@@ -123,7 +134,7 @@ export async function listAttempts(db: pg.Pool, userId: string, opts: { kind?: s
 
 export async function countAttempts(db: pg.Pool, userId: string): Promise<Record<AttemptStatus, number>> {
   const { rows } = await db.query(
-    `SELECT coalesce(t.kind, 'pending') AS status, count(*)::int AS n FROM ${FROM}
+    `SELECT ${STATUS} AS status, count(*)::int AS n FROM ${FROM}
       WHERE a.user_id = $1 GROUP BY 1`,
     [userId],
   );
@@ -132,7 +143,7 @@ export async function countAttempts(db: pg.Pool, userId: string): Promise<Record
   return out;
 }
 
-/** Append one event. Returns false if it was a second terminal event (already graded or failed). */
+/** Append one event. Returns false, writing nothing, once the attempt is graded: nothing follows a grade. */
 async function appendEvent(
   db: pg.Pool | pg.PoolClient,
   attemptId: string,
@@ -141,8 +152,9 @@ async function appendEvent(
 ): Promise<boolean> {
   const res = await db.query(
     `INSERT INTO attempt_events (attempt_id, kind, run_id, transcript, correct, feedback, grader, error)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT (attempt_id) WHERE kind IN ('graded','failed') DO NOTHING`,
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8
+      WHERE NOT EXISTS (SELECT 1 FROM attempt_events WHERE attempt_id = $1 AND kind = 'graded')
+     ON CONFLICT (attempt_id) WHERE kind = 'graded' DO NOTHING`,
     [
       attemptId, kind, fields.runId ?? null, fields.transcript ?? null, fields.correct ?? null,
       fields.feedback ?? null, fields.grader ?? null, fields.error ?? null,
@@ -174,9 +186,22 @@ export async function markGraded(
   return appendEvent(db, id, "graded", result);
 }
 
-/** Give up on grading. Does nothing if the attempt is already graded or failed. */
+/** This run couldn't grade it. The answer stays and can be graded again (see listRegradable). Does nothing once graded. */
 export async function markFailed(db: pg.Pool, id: string, error: string): Promise<void> {
   await appendEvent(db, id, "failed", { error: error.slice(0, 500) });
+}
+
+/**
+ * Answers whose last grading run failed: what "grade again" re-runs. With no
+ * userId, every user's (the regrade script). Oldest first.
+ */
+export async function listRegradable(db: pg.Pool, userId?: string): Promise<Attempt[]> {
+  const { rows } = await db.query(
+    `SELECT ${SELECT} FROM ${FROM} WHERE ${STATUS} = 'failed' AND ($1::text IS NULL OR a.user_id = $1)
+     ORDER BY a.created_at, a.id`,
+    [userId ?? null],
+  );
+  return rows.map(toAttempt);
 }
 
 /** Part of "reset my ledger": the attempts and their events go too (the one sanctioned delete). */
@@ -204,7 +229,7 @@ function toAttempt(r: Record<string, any>): Attempt {
     outcome: r.outcome, latencyMs: r.latency_ms, hintUsed: r.hint_used, shownAt: r.shown_at,
     corpusVersion: r.corpus_version,
     transcript: r.transcript, status: r.status, correct: r.correct, feedback: r.feedback, grader: r.grader,
-    error: r.error, runId: r.run_id, createdAt: r.created_at, gradedAt: r.graded_at,
+    error: r.error, failures: r.failures, runId: r.run_id, createdAt: r.created_at, gradedAt: r.graded_at,
   };
 }
 

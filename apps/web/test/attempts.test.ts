@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import type pg from "pg";
-import { appendFacts, createPool, getAttempt, markGraded } from "@dimelo/db";
+import { appendFacts, createPool, getAttempt, markFailed, markGraded } from "@dimelo/db";
 import { corpora, getPlacementSentence } from "@dimelo/corpus";
 import { createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
 import { createApp } from "../src/app.js";
@@ -125,5 +125,26 @@ describe("placementLevel", () => {
     expect(placementLevel([{ level: "B1", correct: 2, total: 10 }]).level).toBe("A2");
     expect(placementLevel([{ level: "A1", correct: 1, total: 10 }]).level).toBe("A1");
     expect(placementLevel([{ level: "A1", correct: 9, total: 10 }, { level: "B1", correct: 9, total: 10 }]).level).toBe("A1");
+  });
+});
+
+describe("POST /api/attempts/regrade", () => {
+  it("grades the caller's failed answers again from what they saved, with a fresh idempotency key", async () => {
+    const userId = await insertUser(pool);
+    const other = await insertUser(pool);
+    const { app, calls } = appWith();
+    const send = (u: string) => request(app).post("/api/attempts?cardId=es:placement:05").set("x-test-user", u).set("content-type", "audio/webm").send(Buffer.from("clip"));
+    const mine = (await send(userId).expect(202)).body.attemptId;
+    const theirs = (await send(other).expect(202)).body.attemptId;
+    await markFailed(pool, mine, "Gemini: HTTP 404");
+    await markFailed(pool, theirs, "Gemini: HTTP 404");
+
+    const res = await request(app).post("/api/attempts/regrade").set("x-test-user", userId).expect(202);
+    expect(res.body).toEqual({ started: 1 });
+    expect(calls.at(-1)).toMatchObject({ name: "gradeAnswer", args: [mine], idempotencyKey: `${mine}:again1` });
+    expect((await getAttempt(pool, mine))!.status).toBe("pending");
+    expect((await getAttempt(pool, theirs))!.status).toBe("failed");
+
+    await request(app).post("/api/attempts/regrade").set("x-test-user", userId).expect(202, { started: 0 });
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type pg from "pg";
 import {
   countAttempts, createAttempt, createPool, getAttempt, getAttemptAudio, listAttempts,
-  markFailed, markGraded, resetAttempts, setAttemptRun, setTranscript, appendFacts, listFacts,
+  listRegradable, markFailed, markGraded, resetAttempts, setAttemptRun, setTranscript, appendFacts, listFacts,
 } from "../src/index.js";
 import { createTestDatabase, insertUser, type TestDatabase } from "@dimelo/testkit";
 
@@ -48,6 +48,27 @@ describe("attempts", () => {
     expect(await getAttempt(pool, a.id)).toMatchObject({ status: "graded", correct: true, feedback: "Right.", transcript: "la casa" });
     await markFailed(pool, a.id, "too late");
     expect((await getAttempt(pool, a.id))!.status).toBe("graded");
+  });
+
+  it("lets a failed answer be graded again: a new run makes it pending, only a grade is final", async () => {
+    const learner = await insertUser(pool);
+    const a = await createAttempt(pool, { userId: learner, kind: "placement", cardId: "x", card, source: "spoken", audio: Buffer.from("clip"), audioType: "audio/webm" });
+    await setAttemptRun(pool, a.id, "run-1");
+    await markFailed(pool, a.id, "Gemini: HTTP 404");
+    expect(await getAttempt(pool, a.id)).toMatchObject({ status: "failed", failures: 1, error: "Gemini: HTTP 404" });
+    expect((await listRegradable(pool, learner)).map((x) => x.id)).toEqual([a.id]);
+
+    await setAttemptRun(pool, a.id, "run-2");
+    expect(await getAttempt(pool, a.id)).toMatchObject({ status: "pending", runId: "run-2", gradedAt: null });
+    expect((await listRegradable(pool)).map((x) => x.id)).not.toContain(a.id);
+
+    await markFailed(pool, a.id, "again");
+    await setAttemptRun(pool, a.id, "run-3");
+    expect(await markGraded(pool, a.id, { correct: true, feedback: "Right." })).toBe(true);
+    await markFailed(pool, a.id, "a stale run failing late");
+    expect(await getAttempt(pool, a.id)).toMatchObject({ status: "graded", failures: 2, correct: true });
+    const { rows } = await pool.query("SELECT kind FROM attempt_events WHERE attempt_id = $1 ORDER BY id", [a.id]);
+    expect(rows.map((r) => r.kind)).toEqual(["run_started", "failed", "run_started", "failed", "run_started", "graded"]);
   });
 
   it("counts by status, lists newest first, and resets per user", async () => {

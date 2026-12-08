@@ -2,8 +2,8 @@ import express, { type NextFunction, type Request, type RequestHandler, type Res
 import type pg from "pg";
 import { randomUUID } from "node:crypto";
 import {
-  countAttempts, createAttempt, hasHistory, listAttempts, listFacts, markFailed, placementTallies, resetAttempts,
-  resetFacts, setAttemptRun, type Attempt, type AttemptCard, type FactInput,
+  countAttempts, createAttempt, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
+  resetFacts, type Attempt, type AttemptCard, type FactInput,
 } from "@dimelo/db";
 import {
   cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
@@ -12,6 +12,7 @@ import {
 import { schedule } from "@dimelo/fold";
 import { corpusMap, demoFacts, progressFor } from "./progress.js";
 import { placementLevel, type LevelTally } from "./placement.js";
+import { startGrading } from "./grading.js";
 import { WorkflowsUnreachableError, type startFlow as StartFlow, type startTask as StartTask } from "./workflows.js";
 
 export type SessionUser = { id: string; email?: string; name?: string };
@@ -186,15 +187,16 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
       attempt = await createAttempt(pool, { userId, ...found, source: "typed", typedAnswer: answer.slice(0, 1000) });
     }
 
-    try {
-      const { flowRunId } = await startFlow("gradeAnswer", [attempt.id], { idempotencyKey: attempt.id });
-      await setAttemptRun(pool, attempt.id, flowRunId);
-      res.status(202).json({ attemptId: attempt.id, flowRunId, status: "pending" });
-    } catch (err) {
-      // Nothing will grade it: say so now rather than leave it pending forever.
-      await markFailed(pool, attempt.id, (err as Error).message);
-      throw err;
-    }
+    const flowRunId = await startGrading(pool, startFlow, attempt);
+    res.status(202).json({ attemptId: attempt.id, flowRunId, status: "pending" });
+  });
+
+  // Grade the caller's failed answers again, from what they saved (typed text or
+  // audio). Nothing is re-recorded: each gets a new run and new events.
+  app.post("/api/attempts/regrade", requireUser, async (req, res) => {
+    const failed = await listRegradable(pool, (req as Authed).user.id);
+    for (const a of failed) await startGrading(pool, startFlow, a);
+    res.status(202).json({ started: failed.length });
   });
 
   // The caller's answers, newest first, with grading status: what the progress page

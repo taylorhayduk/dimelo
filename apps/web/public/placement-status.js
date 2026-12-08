@@ -63,8 +63,17 @@ function render(res, { pending, graded, failed, total }) {
     <div class="eyebrow">${fresh ? "Your placement" : "Placement"}</div>
     <div class="head"><div><span class="big">${lvl ?? "—"}</span><span class="badge${lvl ? "" : " muted"}">${lvl ? "estimated level" : "nothing graded"}</span></div></div>
     ${bars}
-    <p class="note">A level counts when at least 70% of the words and grammar points in its steps were right.${failed ? ` ${failed} answer${failed === 1 ? "" : "s"} couldn't be graded.` : ""} Everything you said is now facts in your ledger, and the maps below are folded from those facts. Practice picks up from here.</p>`;
+    <p class="note">A level counts when at least 70% of the words and grammar points in its steps were right.${failed ? ` <b>${failed} answer${failed === 1 ? "" : "s"} couldn't be graded</b> (your recordings are saved). <button type="button" class="again">Grade ${failed === 1 ? "it" : "them"} again</button>` : ""} Everything you said is now facts in your ledger, and the maps below are folded from those facts. Practice picks up from here.</p>`;
 }
+
+host.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button.again");
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = "Starting…";
+  await fetch("/api/attempts/regrade", { method: "POST" }).catch(() => null);
+  tick();
+});
 
 const style = document.createElement("style");
 style.textContent = css;
