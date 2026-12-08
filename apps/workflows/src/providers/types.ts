@@ -8,7 +8,11 @@ export interface Transcriber {
     attemptId: string;
     audio: Buffer;
     audioType: string;
-    /** What the learner was asked, so a fake can simulate an answer. Real providers ignore it. */
+    /**
+     * What the learner was asked, so a fake can simulate an answer. Real
+     * transcribers must NOT pass the reference answer or expected forms to the
+     * model: a listener that knows the answer tends to hear it (see docs/providers.md).
+     */
     card: AttemptCard;
   }): Promise<string>;
 }
@@ -19,17 +23,19 @@ export interface Check {
   skill: string;
   correct: boolean;
   errorTags: string[];
-  /** Checks about the same word or span of the answer share a slot (0, 1, 2...). */
+  // Detail for the AI-ready ledger (docs/ledger-ai-ready.md). Model graders fill
+  // these; recordGrade stores them once the facts table has the columns.
+  /** Facts about the same word or span in one answer share a slot (0, 1, 2...). */
   slot?: number;
-  /** The form that was right here, e.g. 'comía'. */
+  /** The form that was right here, e.g. "comía". */
   expected?: string;
-  /** The form the learner gave, e.g. 'comí'. null: omitted. */
+  /** The form the learner said, e.g. "comí". null = they left it out. */
   produced?: string | null;
-  /** The corpus item the learner used instead, e.g. 'es:vocab:conocer:verb'. */
+  /** The corpus item they used instead, e.g. "es:vocab:conocer:verb". */
   confusedWith?: string;
-  /** Universal Dependencies features of the expected form, e.g. { Tense: 'Imp', Person: '1' }. */
+  /** Universal Dependencies features of the expected form, e.g. {"Tense":"Imp","Person":"1"}. */
   features?: Record<string, string>;
-  /** How sure the grader (or speech-to-text) is about this check, 0..1. */
+  /** How sure the grader is about this check, 0 to 1. Low when the audio was unclear. */
   confidence?: number;
 }
 
@@ -47,7 +53,18 @@ export interface Grader {
   grade(input: { transcript: string; card: AttemptCard }): Promise<Grade>;
 }
 
+/**
+ * Optional one-call path: audio in, transcript and grade out. Cheaper and simpler
+ * than transcribe-then-grade, but the model hears the clip knowing the answer, so
+ * it may "hear" what was expected. Used only when AI_PROVIDER=gemini-audio.
+ */
+export interface AudioGrader {
+  name: string;
+  listen(input: { attemptId: string; audio: Buffer; audioType: string; card: AttemptCard }): Promise<{ transcript: string; grade: Grade }>;
+}
+
 export interface Providers {
   transcriber: Transcriber;
   grader: Grader;
+  audioGrader?: AudioGrader;
 }
