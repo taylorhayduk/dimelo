@@ -180,3 +180,53 @@ Scaling up exposed new noise: English loanwords from subtitles (`house`, `baby`)
 ### Grammar, written by hand
 
 No open, license-clean grammar inventory exists for Spanish, so the 240 grammar points (A1 to C1) are written in our own words, with the Instituto Cervantes *Plan Curricular* as the reference for scope and level. Taylor chose to have them written in this chat rather than pay for an API batch. They went in one level per commit, each item with a one-line rule, an example, prerequisites, skills and grader error tags, and a data test refuses any item whose prerequisite is unknown or sits at a later level. The corpus README has the coverage table against the curriculum's sections.
+
+## 2026-12-08: The practice session and the card scheduler
+
+Taylor's sketch for a session: an English prompt, say the Spanish, move straight on; a "whoops, you missed that" when a grade lands; a review at the end. The scheduler should test the most-needed unknown things first, and fill in the unseen part of the word map fast, probing by frequency so the map fills "like swiss cheese".
+
+### The session: misses come back in the same session
+
+We kept the shape and changed one thing. A miss doesn't wait for the end: when its grade lands, a short notice shows the right answer, and the item comes back **three cards later** for one retry. Getting a word right a few minutes after seeing the answer is what makes it stick; a list of misses at the end mostly gets skimmed. So the end-of-session review stays short: what's still wrong after its retry, what you recovered, and what the probes found ("6 words you already knew, 4 new ones to learn").
+
+Two smaller choices:
+
+- **"I don't know" is a button.** Most probes early on are words you've never met. Saying so is an instant miss, no transcription or grading, and it makes filling the map much faster.
+- **Late grades are fine.** If a miss lands after the last card, it goes to the review instead of the queue, and the review updates live as grades arrive. That's the demo moment: results landing out of order after you've stopped talking.
+
+The session is a pure reducer (`packages/fold/src/session.ts`): `startSession(cards)`, then `answered`, `skipped` and `graded` events in any order. Duplicate or late redeliveries of a grade are ignored.
+
+### The scheduler: four kinds of card, one pure function
+
+`schedule(corpus, facts, now)` in `packages/fold/src/schedule.ts` returns a deck and the reason for every card. No clock, no randomness, no I/O, so any deck can be rebuilt from the ledger, and facts after `now` are ignored.
+
+| Kind | What | Order |
+|---|---|---|
+| review | seen, last answer right, now due | most overdue relative to its interval, frequent words first |
+| learn | seen, last answer wrong | most frequent first (grammar by level), recurring mistakes boosted |
+| probe | never-seen vocab | swiss-cheese probing, below |
+| grammar | untried point whose prerequisites you know | curriculum order, recurring mistakes first |
+
+The mix shifts as the map fills: probes take 60% of an empty deck and taper to 20% by 400 words seen. Reviews are capped at half the deck, so a backlog never crowds out new material. Slots one kind can't use pass to the next.
+
+**Spacing** (`spacing.ts`) is a per-item left fold, as the ledger design planned. One event per (attempt, item), right only if every skill was. Right on first sight means you knew it: one check in 4 days. A miss is due again at once. After that, 1 day, 3 days, then interval × ease (SM-2 style, ease drops on each miss). Reviewing early earns nothing extra.
+
+**Grammar gating** uses the word-map thread's mastery fold: a prerequisite counts once it's at "active" or better. Recurring error tags (two or more in the last 60 answers) boost both the items that carried them and the grammar points that list them, so repeated gender slips pull the gender points forward.
+
+### Swiss-cheese probing
+
+Frequency ranks are split into geometric bands (1-64, 65-128, ... 4,097-8,000), because the chance of knowing a word falls roughly in a straight line with the log of its rank. Each band gets a value: the share still unseen × p(1−p) + a small floor, where p is the chance you know a word there. That p comes from the word map's own curve (`fitLogistic` in `estimate.ts`), so probing and the vocab estimate always agree.
+
+p(1−p) is the useful part. A band you clearly know (p near 1) teaches us nothing new, and nor does a band far past your level (p near 0). The boundary, where p is near ½, is where one answer moves the estimate most, so it gets most of the probes. The floor keeps every band in play eventually.
+
+Bands are picked greedily, each pick lowering that band's value for the rest of the deck so probes spread out. Inside a band the pick **bisects**: the unseen word in the middle of the longest run of unseen ranks. An empty band's first probe is its middle word, the next ones land in the middle of each half, and so on. Over sessions the map fills evenly instead of top-down.
+
+A test simulates a learner who knows every word up to rank 300 and nothing past it, for 15 days of 20-card decks. The band containing rank 300 gets the most probes, the top band (all known) under 10%, and the band past 512 still gets sampled.
+
+### Wiring
+
+- Every corpus item now has a plain prompt and answer (`cardPrompt` in `@dimelo/corpus`): a word's first English gloss, or a grammar point's first example. No LLM. A part-of-speech hint appears only when two words share an English gloss; gender never does, because getting it right is part of the answer.
+- `GET /api/deck` computes the deck in the web service. It's a pure function of facts and time, so starting a session never waits on a workflow run.
+- The `generateCards` workflow task runs the same function, for the nightly cron, and later for model-written prompts. Nothing is stored: the deck replays from the ledger.
+
+Still to do: the practice page that drives the session reducer with real recordings, and the `gradeAnswer` flow feeding it grades.
