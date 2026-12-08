@@ -1,0 +1,4 @@
+// @dimelo/fold: pure functions over the facts ledger. No I/O, no clock, no randomness
+// except the seeded simulator. Same facts in, same answer out.
+export * from "./mastery.js";
+export * from "./simulate.js";

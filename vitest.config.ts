@@ -4,6 +4,6 @@ import { defineConfig } from "vitest/config";
 // `npm run test:web` (or `npm test -w @dimelo/web`) runs that app alone.
 export default defineConfig({
   test: {
-    projects: ["apps/web", "apps/workflows", "packages/corpus", "packages/db", "packages/testkit"],
+    projects: ["apps/web", "apps/workflows", "packages/corpus", "packages/db", "packages/fold", "packages/testkit"],
   },
 });

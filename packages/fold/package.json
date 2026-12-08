@@ -1,0 +1,14 @@
+{
+  "name": "@dimelo/fold",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure folds over the facts ledger: mastery levels, vocabulary-size and grammar-level estimates. No I/O.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  }
+}
