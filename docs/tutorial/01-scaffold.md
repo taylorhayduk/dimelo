@@ -81,7 +81,3 @@ npm run dev:web           # terminal 2: http://localhost:3000
 ## Auth, the lazy way
 
 Hosted auth would need an account and API keys, which breaks the "deploys from a fresh fork with no keys" promise. [Better Auth](https://www.better-auth.com) runs as a library inside Express and keeps users and sessions in the same Postgres. It needs one secret, which a Blueprint can generate with `generateValue: true`.
-
-::: info Still to verify
-The local workflow server hasn't been run on a laptop yet (see the [build log](/journey)). This step moves to **Built** once it has.
-:::

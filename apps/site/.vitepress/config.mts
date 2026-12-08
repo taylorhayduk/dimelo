@@ -34,7 +34,7 @@ export default withMermaid(
           items: [
             { text: 'Overview', link: '/tutorial/' },
             { text: '1. Scaffold the repo', link: '/tutorial/01-scaffold' },
-            { text: '2. Vocab schema and facts', link: '/tutorial/02-schema' },
+            { text: '2. Schema: one ledger of facts', link: '/tutorial/02-schema' },
             { text: '3. Background grading with Workflows', link: '/tutorial/03-workflows' },
             { text: '4. Deploy with a Blueprint', link: '/tutorial/04-deploy' },
           ],
