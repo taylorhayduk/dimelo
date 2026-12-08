@@ -120,6 +120,22 @@ describe("gradeAnswer flow", () => {
   });
 });
 
+describe("I don't know", () => {
+  it("records a miss for every item without asking a model, typed or spoken", async () => {
+    const userId = await insertUser(pool);
+    for (const source of ["typed", "spoken"] as const) {
+      const a = await createAttempt(pool, { userId, kind: "practice", cardId: s.id, card, source, outcome: "dont_know", latencyMs: 1800 });
+      const { ctx, stepNames } = fakeFlowContext();
+      expect(await tasks.gradeAnswer.func(ctx as never, a.id)).toMatchObject({ correct: false, recorded: true });
+      expect(stepNames()).toEqual(["transcribe", "grade", "record"]);
+      expect(await getAttempt(pool, a.id)).toMatchObject({ status: "graded", correct: false, grader: "rule@1", outcome: "dont_know", latencyMs: 1800 });
+    }
+    const facts = await listFacts(pool, userId);
+    expect(facts).toHaveLength(s.items.length * 2);
+    expect(facts.every((f) => !f.correct && f.produced === null && f.grader === "rule@1")).toBe(true);
+  });
+});
+
 describe("gradeAnswerLocal (the flow's twin for render workflows dev)", () => {
   it("runs the same steps inline and retries a step per its policy", async () => {
     const { inlineFlowContext } = await import("../src/inline.js");

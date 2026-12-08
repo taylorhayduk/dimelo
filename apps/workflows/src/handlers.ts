@@ -2,7 +2,7 @@
 // and tests call them directly with a pool pointed at a throwaway database.
 import type pg from "pg";
 import {
-  appendFacts, getAttempt, getAttemptAudio, listFacts, markFailed, markGraded, setTranscript, type FactInput,
+  appendFacts, getAttempt, getAttemptAudio, listFacts, markFailed, markGraded, setTranscript, type AttemptCard, type FactInput,
 } from "@dimelo/db";
 import { cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
 import type { Grade, Providers } from "./providers/index.js";
@@ -89,6 +89,8 @@ export async function transcribeAttempt(db: pg.Pool, ai: Providers, attemptId: s
   const attempt = await getAttempt(db, attemptId);
   if (!attempt) throw new UngradableError(`No attempt ${attemptId}`);
   if (attempt.transcript !== null) return { transcript: attempt.transcript };
+  // "I don't know" (or a skip) has nothing to hear: no transcriber call, no cost.
+  if (attempt.outcome !== "answered") return { transcript: "" };
   let transcript: string;
   if (attempt.source === "typed") {
     transcript = attempt.typedAnswer ?? "";
@@ -111,11 +113,27 @@ export async function gradeAttempt(db: pg.Pool, ai: Providers, attemptId: string
   if (heard) return heard;
   const attempt = await getAttempt(db, attemptId);
   if (!attempt) throw new UngradableError(`No attempt ${attemptId}`);
+  if (attempt.outcome !== "answered") return notAnswered(attempt.card, attempt.outcome);
   const grade = await ai.grader.grade({ transcript, card: attempt.card });
   const grader = attempt.source === "spoken" && ai.transcriber.name !== ai.grader.name
     ? `${ai.transcriber.name}+${ai.grader.name}`
     : ai.grader.name;
   return { ...grade, grader };
+}
+
+/**
+ * The grade for an answer that wasn't given ("I don't know", a skip, a timeout):
+ * every item missed, nothing produced. Decided by rule, so no model is asked. These
+ * are real misses for the scheduler: admitting you don't know a word is a fact.
+ */
+export function notAnswered(card: AttemptCard, outcome: string): NamedGrade {
+  const answer = card.reference ? ` It's "${card.reference}".` : "";
+  return {
+    correct: false,
+    feedback: outcome === "dont_know" ? `You said you didn't know.${answer}` : `No answer given.${answer}`,
+    grader: "rule@1",
+    checks: card.items.map((i) => ({ itemId: i.itemId, skill: i.skill, correct: false, errorTags: [], expected: card.items.length === 1 && card.reference ? card.reference : i.expect, produced: null })),
+  };
 }
 
 /**

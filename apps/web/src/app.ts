@@ -167,24 +167,34 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
   });
 
   // One answer to one card. Typed: JSON { cardId, answer }. Spoken: the raw clip as
-  // the body (Content-Type audio/*) with ?cardId=. The answer is stored as a pending
-  // attempt, the gradeAnswer flow is started with the attempt's id (never the
-  // audio), and the response is 202 right away: the learner never waits on grading.
+  // the body (Content-Type audio/*) with ?cardId=. "I don't know": { cardId,
+  // outcome: "dont_know" } with no answer. How it was given rides along (JSON fields,
+  // or query params for a clip): latencyMs, hintUsed, shownAt, why. The answer is
+  // stored as an attempt, the gradeAnswer flow is started with the attempt's id
+  // (never the audio), and the response is 202 right away: the learner never waits.
   app.post("/api/attempts", requireUser, express.raw({ type: "audio/*", limit: MAX_CLIP }), async (req, res) => {
     const userId = (req as Authed).user.id;
     const spoken = Buffer.isBuffer(req.body);
-    const cardId = String((spoken ? req.query.cardId : req.body?.cardId) ?? "");
+    const fields: Record<string, unknown> = spoken ? (req.query as Record<string, unknown>) : (req.body ?? {});
+    const cardId = String(fields.cardId ?? "");
     const found = cardFor(cardId);
     if (!found) return void res.status(400).json({ error: `Unknown cardId ${JSON.stringify(cardId)}` });
+    const context = answerContext(fields);
+    if (typeof context === "string") return void res.status(400).json({ error: context });
+    const { why, ...how } = context;
+    const corpusVersion = corpora[corpusOf(cardId)]?.manifest.version ?? null;
+    const base = { userId, ...found, card: why ? { ...found.card, why } : found.card, ...how, corpusVersion };
 
     let attempt: Attempt;
-    if (spoken) {
+    if (how.outcome === "dont_know") {
+      attempt = await createAttempt(pool, { ...base, source: fields.source === "spoken" ? "spoken" : "typed", outcome: "dont_know" });
+    } else if (spoken) {
       if (!req.body.length) return void res.status(400).json({ error: "The audio clip is empty." });
-      attempt = await createAttempt(pool, { userId, ...found, source: "spoken", audio: req.body, audioType: req.get("content-type")! });
+      attempt = await createAttempt(pool, { ...base, source: "spoken", audio: req.body, audioType: req.get("content-type")! });
     } else {
-      const answer = req.body?.answer;
+      const answer = fields.answer;
       if (typeof answer !== "string") return void res.status(400).json({ error: "Body needs cardId and answer (string), or an audio/* clip." });
-      attempt = await createAttempt(pool, { userId, ...found, source: "typed", typedAnswer: answer.slice(0, 1000) });
+      attempt = await createAttempt(pool, { ...base, source: "typed", typedAnswer: answer.slice(0, 1000) });
     }
 
     const flowRunId = await startGrading(pool, startFlow, attempt);
@@ -237,6 +247,32 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
   });
 
   return app;
+}
+
+/** Scheduler kinds a practice card's `why` can name, plus placement. */
+const WHY = new Set(["review", "learn", "probe", "grammar", "retry"]);
+
+/**
+ * How an answer was given, from JSON fields or a clip's query params (all strings
+ * there). Returns an error message for a malformed value. Everything is optional.
+ */
+function answerContext(f: Record<string, unknown>) {
+  const outcome = f.outcome ?? "answered";
+  if (outcome !== "answered" && outcome !== "dont_know") return 'outcome must be "answered" or "dont_know".';
+  let latencyMs: number | null = null;
+  if (f.latencyMs !== undefined && f.latencyMs !== "") {
+    latencyMs = Math.round(Number(f.latencyMs));
+    if (!Number.isFinite(latencyMs) || latencyMs < 0) return "latencyMs must be a number of milliseconds.";
+    latencyMs = Math.min(latencyMs, 3_600_000);
+  }
+  const hintUsed = f.hintUsed === true || f.hintUsed === "true" || f.hintUsed === "1";
+  let shownAt: Date | null = null;
+  if (typeof f.shownAt === "string" && f.shownAt) {
+    shownAt = new Date(f.shownAt);
+    if (Number.isNaN(shownAt.getTime())) return "shownAt must be an ISO time.";
+  }
+  const why = typeof f.why === "string" && WHY.has(f.why) ? f.why : undefined;
+  return { outcome: outcome as "answered" | "dont_know", latencyMs, hintUsed, shownAt, why };
 }
 
 /**

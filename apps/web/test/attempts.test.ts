@@ -75,6 +75,32 @@ describe("POST /api/attempts", () => {
     expect(a!.card.items).toEqual([{ itemId: "es:vocab:casa:noun", skill: "recall", expect: "casa" }]);
   });
 
+  it("records how a practice answer was given: latency, hint, when it was shown, why the card", async () => {
+    const userId = await insertUser(pool);
+    const shownAt = "2026-12-08T10:00:00.000Z";
+    const typed = await request(appWith().app).post("/api/attempts").set("x-test-user", userId)
+      .send({ cardId: "es:vocab:casa:noun", answer: "la casa", latencyMs: 2140.6, hintUsed: true, shownAt, why: "probe" }).expect(202);
+    expect(await getAttempt(pool, typed.body.attemptId)).toMatchObject({
+      outcome: "answered", latencyMs: 2141, hintUsed: true, shownAt: new Date(shownAt), corpusVersion: corpora.es.manifest.version,
+      card: { why: "probe" },
+    });
+    const spoken = await request(appWith().app)
+      .post(`/api/attempts?cardId=es:vocab:casa:noun&latencyMs=900&hintUsed=false&why=review`)
+      .set("x-test-user", userId).set("content-type", "audio/webm").send(Buffer.from("opus")).expect(202);
+    expect(await getAttempt(pool, spoken.body.attemptId)).toMatchObject({ source: "spoken", latencyMs: 900, hintUsed: false, card: { why: "review" } });
+  });
+
+  it("takes \"I don't know\" with no answer and still starts grading (which records the miss)", async () => {
+    const userId = await insertUser(pool);
+    const { app, calls } = appWith();
+    const res = await request(app).post("/api/attempts").set("x-test-user", userId)
+      .send({ cardId: "es:vocab:casa:noun", outcome: "dont_know", source: "spoken", latencyMs: 3000 }).expect(202);
+    expect(await getAttempt(pool, res.body.attemptId)).toMatchObject({ outcome: "dont_know", source: "spoken", typedAnswer: null, audioBytes: 0, latencyMs: 3000 });
+    expect(calls.at(-1)).toMatchObject({ name: "gradeAnswer", args: [res.body.attemptId] });
+    await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId: "es:vocab:casa:noun", outcome: "maybe" }).expect(400);
+    await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId: "es:vocab:casa:noun", answer: "x", latencyMs: -4 }).expect(400);
+  });
+
   it("refuses unknown cards, empty clips and anonymous callers", async () => {
     const userId = await insertUser(pool);
     const { app } = appWith();
