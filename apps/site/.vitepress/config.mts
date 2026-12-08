@@ -1,9 +1,11 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
-import { createRequire } from 'node:module'
-import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const require = createRequire(import.meta.url)
+// Resolve to the ESM entry points in this app's node_modules. CJS entries (what
+// require.resolve returns) pull in the Vue compiler, and from docs/ its deps then
+// resolve against the monorepo root's node_modules, which hold different versions.
+const esm = (id: string) => fileURLToPath(import.meta.resolve(id))
 
 // The site's content lives in ../../docs so the write-up and the repo's docs are one source.
 // This folder only holds the generator, theme and build config.
@@ -53,16 +55,19 @@ export default withMermaid(
       },
     },
     mermaid: {},
-    // docs/ sits outside this app, so resolve Vue from this app's node_modules.
+    // docs/ sits outside this app, so pin Vue and its deps to this app's node_modules.
     vite: {
       build: { chunkSizeWarningLimit: 2000 }, // mermaid is large, and that's fine for docs
       resolve: {
         dedupe: ['vue'],
         alias: [
-          { find: /^vue$/, replacement: dirname(require.resolve('vue/package.json')) },
-          { find: /^vue\/server-renderer$/, replacement: require.resolve('vue/server-renderer') },
+          { find: /^vue$/, replacement: esm('vue') },
+          { find: /^vue\/server-renderer$/, replacement: esm('vue/server-renderer') },
         ],
       },
+      // When the monorepo root has its own node_modules (vitest brings estree-walker v3),
+      // the SSR render step loads that copy instead of the v2 that Vue expects. Bundle it.
+      ssr: { noExternal: ['estree-walker'] },
     },
   }),
 )

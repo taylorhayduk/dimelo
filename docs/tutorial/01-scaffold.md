@@ -69,7 +69,7 @@ Locally, set `RENDER_USE_LOCAL_DEV=true` and the client talks to the dev server 
 ```bash
 cp .env.example .env
 npm install
-npm run db:setup          # Postgres in Docker, then migrate
+npm run db:setup          # Postgres in Docker on host port 54329, then migrate
 npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
 npm run dev:web           # terminal 2: http://localhost:3000
 ```
