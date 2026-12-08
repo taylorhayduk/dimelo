@@ -120,7 +120,7 @@ flowchart LR
         <tbody>
           <tr><td>dimelo-web</td><td>Web Service (Node 22)</td><td><code>apps/web</code></td><td>Serves pages and the JSON API, runs Better Auth, computes decks and progress in-process, hands writes to workflow runs.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
           <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code>, and the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
-          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables, the <code>facts</code> ledger, <code>attempts</code> and <code>attempt_events</code>. All three of ours are append-only. Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
+          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables, the <code>facts</code> ledger, <code>attempts</code> and <code>attempt_events</code>, all append-only, plus <code>ai_usage</code> (what each paid model call cost, for the daily budget). Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
           <tr><td>nightly cron</td><td>Cron Job</td><td>(not written)</td><td>Workflows has no scheduler, so a cron starts <code>generateCards</code> each night.</td><td><span class="pill planned">planned</span></td></tr>
           <tr><td>dimelo-docs</td><td>Static Site</td><td><code>apps/site</code>, <code>docs/</code></td><td>"How I built and deployed this" tutorial, build log, friction log.</td><td><span class="pill built">in Blueprint</span></td></tr>
         </tbody>
@@ -208,7 +208,7 @@ flowchart LR
     <!-- 3 ─────────────────────────────────────────────── -->
     <section id="database">
       <h2>3. Database &amp; schema</h2>
-      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code> and <code>004_append_only_attempts.sql</code>. Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: the terminal event's kind, else pending. Design: <code>docs/ledger-ai-ready.md</code>.</p>
+      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code>, <code>004_append_only_attempts.sql</code> and <code>005_ai_usage.sql</code> (one row per paid model call, so the workflow stops at <code>AI_DAILY_BUDGET_USD</code>; not part of the ledger, safe to delete). Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: the terminal event's kind, else pending. Design: <code>docs/ledger-ai-ready.md</code>.</p>
       <div class="diagram"><pre class="mermaid">
 erDiagram
   direction LR
@@ -275,6 +275,18 @@ erDiagram
     text feedback "graded, one plain line"
     text grader "graded"
     text error "failed"
+    timestamptz created_at
+  }
+  ai_usage {
+    bigint id PK
+    uuid attempt_id "no FK"
+    text purpose "transcribe | grade | listen"
+    text provider "gemini | openai | groq | anthropic"
+    text model
+    int input_tokens
+    int output_tokens
+    real audio_seconds
+    numeric cost_usd "summed per UTC day"
     timestamptz created_at
   }
   facts {
