@@ -8,7 +8,7 @@ import { createPool } from "@dimelo/db";
 import { createTestDatabase, type TestDatabase } from "@dimelo/testkit";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
-import { recordingStartTask } from "./helpers.js";
+import { pick, recordingStartTask } from "./helpers.js";
 
 let tdb: TestDatabase;
 let pool: pg.Pool;
@@ -24,7 +24,7 @@ beforeAll(async () => {
     pool,
     authHandler: toNodeHandler(auth),
     getUser: async (req) => (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null,
-    startTask: recordingStartTask().startTask,
+    ...pick(recordingStartTask()),
   });
 });
 afterAll(async () => {

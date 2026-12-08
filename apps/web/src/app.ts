@@ -1,11 +1,18 @@
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import type pg from "pg";
 import { randomUUID } from "node:crypto";
-import { listFacts, resetFacts, type FactInput } from "@dimelo/db";
-import { cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, LEVELS, validateFact, type Level } from "@dimelo/corpus";
+import {
+  countAttempts, createAttempt, hasHistory, listAttempts, listFacts, markFailed, placementTallies, resetAttempts,
+  resetFacts, setAttemptRun, type Attempt, type AttemptCard, type FactInput,
+} from "@dimelo/db";
+import {
+  cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
+  placementPlan, SELF_LEVELS, validateFact, type Level, type SelfLevel,
+} from "@dimelo/corpus";
 import { schedule } from "@dimelo/fold";
 import { corpusMap, demoFacts, progressFor } from "./progress.js";
-import { WorkflowsUnreachableError, type startTask as StartTask } from "./workflows.js";
+import { placementLevel, type LevelTally } from "./placement.js";
+import { WorkflowsUnreachableError, type startFlow as StartFlow, type startTask as StartTask } from "./workflows.js";
 
 export type SessionUser = { id: string; email?: string; name?: string };
 
@@ -21,16 +28,29 @@ export type AppDeps = {
   /** Mounted at /api/auth/*. Omit in tests that fake getUser. */
   authHandler?: RequestHandler;
   startTask: typeof StartTask;
+  startFlow: typeof StartFlow;
 };
+
+/** Longest audio clip accepted for one answer. A spoken sentence is a few seconds of Opus: tens of KB. */
+const MAX_CLIP = "5mb";
 
 type Authed = Request & { user: SessionUser };
 
-export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
+export function createApp({ pool, getUser, authHandler, startTask, startFlow }: AppDeps) {
   const app = express();
 
   // Better Auth must be mounted before express.json(): it reads the raw body itself.
   if (authHandler) app.all("/api/auth/*splat", authHandler);
   app.use(express.json());
+
+  // The front door: sign in first; a brand-new learner takes the placement; everyone
+  // else lands on their progress. Registered before the static files on purpose.
+  app.get("/", async (req, res) => {
+    const user = await getUser(req);
+    if (!user) return void res.redirect(302, "/login");
+    res.redirect(302, (await hasHistory(pool, user.id)) ? "/progress" : "/welcome");
+  });
+
   // extensions: /progress and /architecture serve progress.html and architecture.html.
   app.use(express.static(new URL("../public/", import.meta.url).pathname, { extensions: ["html"] }));
 
@@ -121,8 +141,83 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
     res.json({ ...plan, cards: plan.cards.map((c) => ({ ...c, ...cardPrompt(c.itemId)! })) });
   });
 
+  // "Reset my ledger": facts and the attempts inbox, so / offers the placement again.
   app.post("/api/ledger/reset", requireUser, async (req, res) => {
-    res.json({ deleted: await resetFacts(pool, (req as Authed).user.id) });
+    const userId = (req as Authed).user.id;
+    res.json({ deleted: await resetFacts(pool, userId), attempts: await resetAttempts(pool, userId) });
+  });
+
+  // ---- Placement and answers ---------------------------------------------------
+
+  // The placement script: level descriptions and the English sentences to show for a
+  // self-rating (?level=B1). Answers aren't sent: the grader has them.
+  app.get("/api/placement", (req, res) => {
+    const set = corpora[DEFAULT_CORPUS].placement;
+    if (!set) return void res.status(404).json({ error: "This corpus has no placement yet." });
+    const level = (req.query.level ?? "A1") as SelfLevel;
+    if (!SELF_LEVELS.includes(level)) {
+      return void res.status(400).json({ error: `level must be one of ${SELF_LEVELS.join(", ")}` });
+    }
+    res.json({
+      title: set.title,
+      levels: SELF_LEVELS.map((l) => ({ level: l, description: set.levels[l] })),
+      sentences: placementPlan(level).map(({ id, level, en }) => ({ id, level, en })),
+    });
+  });
+
+  // One answer to one card. Typed: JSON { cardId, answer }. Spoken: the raw clip as
+  // the body (Content-Type audio/*) with ?cardId=. The answer is stored as a pending
+  // attempt, the gradeAnswer flow is started with the attempt's id (never the
+  // audio), and the response is 202 right away: the learner never waits on grading.
+  app.post("/api/attempts", requireUser, express.raw({ type: "audio/*", limit: MAX_CLIP }), async (req, res) => {
+    const userId = (req as Authed).user.id;
+    const spoken = Buffer.isBuffer(req.body);
+    const cardId = String((spoken ? req.query.cardId : req.body?.cardId) ?? "");
+    const found = cardFor(cardId);
+    if (!found) return void res.status(400).json({ error: `Unknown cardId ${JSON.stringify(cardId)}` });
+
+    let attempt: Attempt;
+    if (spoken) {
+      if (!req.body.length) return void res.status(400).json({ error: "The audio clip is empty." });
+      attempt = await createAttempt(pool, { userId, ...found, source: "spoken", audio: req.body, audioType: req.get("content-type")! });
+    } else {
+      const answer = req.body?.answer;
+      if (typeof answer !== "string") return void res.status(400).json({ error: "Body needs cardId and answer (string), or an audio/* clip." });
+      attempt = await createAttempt(pool, { userId, ...found, source: "typed", typedAnswer: answer.slice(0, 1000) });
+    }
+
+    try {
+      const { flowRunId } = await startFlow("gradeAnswer", [attempt.id], { idempotencyKey: attempt.id });
+      await setAttemptRun(pool, attempt.id, flowRunId);
+      res.status(202).json({ attemptId: attempt.id, flowRunId, status: "pending" });
+    } catch (err) {
+      // Nothing will grade it: say so now rather than leave it pending forever.
+      await markFailed(pool, attempt.id, (err as Error).message);
+      throw err;
+    }
+  });
+
+  // The caller's answers, newest first, with grading status: what the progress page
+  // polls while the queue drains. ?kind=placement|practice.
+  app.get("/api/attempts", requireUser, async (req, res) => {
+    const userId = (req as Authed).user.id;
+    const kind = req.query.kind === "placement" || req.query.kind === "practice" ? req.query.kind : undefined;
+    const [counts, attempts] = await Promise.all([countAttempts(pool, userId), listAttempts(pool, userId, { kind, limit: 100 })]);
+    res.json({
+      counts,
+      attempts: attempts.map((a) => ({
+        id: a.id, kind: a.kind, cardId: a.cardId, prompt: a.card.prompt, level: a.card.level ?? null,
+        source: a.source, status: a.status, correct: a.correct, feedback: a.feedback,
+        transcript: a.transcript, createdAt: a.createdAt, gradedAt: a.gradedAt,
+      })),
+    });
+  });
+
+  // The placement estimate from whatever has been graded so far, plus how much is left.
+  app.get("/api/placement/result", requireUser, async (req, res) => {
+    const userId = (req as Authed).user.id;
+    const [counts, tallies] = await Promise.all([countAttempts(pool, userId), placementTallies(pool, userId)]);
+    res.json({ ...placementLevel(tallies as LevelTally[]), counts, done: counts.pending === 0 });
   });
 
   // Round trip web -> workflow run -> Postgres -> web. Used to check connectivity.
@@ -132,11 +227,31 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
     res.json({ taskRunId: run.taskRunId, status: done.status, results: done.results });
   });
 
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: Error & { type?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    if (err.type === "entity.too.large") return void res.status(413).json({ error: `Audio clips are capped at ${MAX_CLIP}.` });
     if (err instanceof WorkflowsUnreachableError) return void res.status(503).json({ error: err.message });
     console.error(err);
     res.status(500).json({ error: err.message });
   });
 
   return app;
+}
+
+/**
+ * What an answer to `cardId` is graded against. Placement sentences carry their own
+ * checks; a corpus item (a practice card) is checked for its answer text.
+ */
+function cardFor(cardId: string): { kind: "placement" | "practice"; cardId: string; card: AttemptCard } | undefined {
+  const sentence = getPlacementSentence(cardId);
+  if (sentence) {
+    return { kind: "placement", cardId, card: { prompt: sentence.en, reference: sentence.es, level: sentence.level, why: "placement", items: sentence.items } };
+  }
+  const prompt = cardPrompt(cardId);
+  if (!prompt) return undefined;
+  const item = getItem(cardId)!;
+  const skill = item.type === "vocab" ? "recall" : item.skills[0];
+  return {
+    kind: "practice", cardId,
+    card: { prompt: prompt.prompt, reference: prompt.answer, level: item.level, items: [{ itemId: cardId, skill, expect: normalizeAnswer(prompt.answer) }] },
+  };
 }

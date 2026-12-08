@@ -5,7 +5,7 @@ import request from "supertest";
 import type pg from "pg";
 import { corpora } from "@dimelo/corpus";
 import { createApp } from "../src/app.js";
-import { headerAuth, recordingStartTask } from "./helpers.js";
+import { headerAuth, pick, recordingStartTask } from "./helpers.js";
 
 const es = corpora.es;
 const top = [...es.vocab].sort((a, b) => a.rank - b.rank);
@@ -16,7 +16,7 @@ function appWithFacts(rows: { item_id: string; correct: boolean }[]) {
       rows: rows.map((r, i) => ({ id: String(i + 1), user_id: "u1", item_id: r.item_id, correct: r.correct, created_at: new Date(i * 1000) })),
     }),
   } as unknown as pg.Pool;
-  return createApp({ pool, getUser: headerAuth, startTask: recordingStartTask().startTask });
+  return createApp({ pool, getUser: headerAuth, ...pick(recordingStartTask()) });
 }
 
 describe("GET /api/corpus/map", () => {

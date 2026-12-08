@@ -27,7 +27,7 @@ afterAll(async () => {
 
 const appWith = (fake = recordingStartTask()) => ({
   ...fake,
-  app: createApp({ pool, getUser: headerAuth, startTask: fake.startTask }),
+  app: createApp({ pool, getUser: headerAuth, startTask: fake.startTask, startFlow: fake.startFlow }),
 });
 
 describe("public routes", () => {
@@ -123,7 +123,7 @@ describe("signed-in routes", () => {
     const mine = await request(app).get("/api/facts").set("x-test-user", userId).expect(200);
     expect(mine.body.every((f: { userId: string }) => f.userId === userId)).toBe(true);
 
-    await request(app).post("/api/ledger/reset").set("x-test-user", userId).expect(200, { deleted: mine.body.length });
+    await request(app).post("/api/ledger/reset").set("x-test-user", userId).expect(200, { deleted: mine.body.length, attempts: 0 });
     await request(app).get("/api/facts").set("x-test-user", userId).expect(200, []);
     const theirs = await request(app).get("/api/facts").set("x-test-user", other).expect(200);
     expect(theirs.body).toHaveLength(1);
@@ -145,6 +145,7 @@ describe("workflows wiring", () => {
       startTask: (async () => {
         throw new WorkflowsUnreachableError(new TypeError("fetch failed"));
       }) as never,
+      startFlow: recordingStartTask().startFlow,
     });
     const res = await request(app).get("/api/workflows/ping").expect(503);
     expect(res.body.error).toMatch(/workflow/i);

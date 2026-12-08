@@ -7,6 +7,8 @@ export type AttemptCard = {
   /** One correct answer, for feedback. */
   reference?: string;
   level?: string;
+  /** Why this card was shown: "placement", or the scheduler's kind (review, learn, probe, grammar). */
+  why?: string;
   items: { itemId: string; skill: string; expect: string }[];
 };
 
@@ -131,4 +133,25 @@ function toAttempt(r: Record<string, any>): Attempt {
     transcript: r.transcript, status: r.status, correct: r.correct, feedback: r.feedback,
     error: r.error, runId: r.run_id, createdAt: r.created_at, gradedAt: r.graded_at,
   };
+}
+
+/** Checked items right / total per placement sentence level, from the facts each placement attempt produced. */
+export async function placementTallies(db: pg.Pool, userId: string): Promise<{ level: string; correct: number; total: number }[]> {
+  const { rows } = await db.query(
+    `SELECT a.card->>'level' AS level, count(*) FILTER (WHERE f.correct)::int AS correct, count(*)::int AS total
+       FROM attempts a JOIN facts f ON f.attempt_id = a.id
+      WHERE a.user_id = $1 AND a.kind = 'placement'
+      GROUP BY 1`,
+    [userId],
+  );
+  return rows;
+}
+
+/** Has this user any facts or answers at all? Decides whether / sends them to the placement. */
+export async function hasHistory(db: pg.Pool, userId: string): Promise<boolean> {
+  const { rows } = await db.query(
+    "SELECT EXISTS (SELECT 1 FROM facts WHERE user_id = $1) OR EXISTS (SELECT 1 FROM attempts WHERE user_id = $1) AS any",
+    [userId],
+  );
+  return rows[0].any;
 }

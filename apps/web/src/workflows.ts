@@ -14,9 +14,23 @@ const slug = process.env.WORKFLOW_SLUG ?? "dimelo-workflows";
  * so retry with exponential backoff and jitter.
  */
 export async function startTask(name: string, args: unknown[], attempts = 5) {
+  return withBackoff(() => render().workflows.startTask(`${slug}/${name}`, args), attempts);
+}
+
+/**
+ * Start a flow run (a durable, step-by-step workflow) and return without waiting.
+ * The idempotency key makes a retried start return the first run instead of a
+ * second one, so the backoff below can't grade an answer twice.
+ */
+export async function startFlow(name: string, args: unknown[], opts: { idempotencyKey?: string } = {}, attempts = 5) {
+  const run = await withBackoff(() => render().workflows.startFlow(`${slug}/${name}`, args, opts), attempts);
+  return { flowRunId: run.id };
+}
+
+async function withBackoff<T>(start: () => Promise<T>, attempts: number): Promise<T> {
   for (let i = 0; ; i++) {
     try {
-      return await render().workflows.startTask(`${slug}/${name}`, args);
+      return await start();
     } catch (err) {
       const status = (err as { status?: number; statusCode?: number }).status ?? (err as { statusCode?: number }).statusCode;
       if (isUnreachable(err)) throw new WorkflowsUnreachableError(err);
