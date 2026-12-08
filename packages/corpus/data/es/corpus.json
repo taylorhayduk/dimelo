@@ -8,7 +8,8 @@
   "skills": ["recall", "form", "agreement", "choice", "pronunciation"],
   "errorCategories": ["gender", "number", "tense", "aspect", "mood", "person", "lexical", "word-order", "spelling"],
   "files": {
-    "vocab": "vocab.v2.json"
+    "vocab": "vocab.v2.json",
+    "gram": "gram.v1.json"
   },
   "levels": ["A1", "A2", "B1", "B2", "C1"],
   "build": {

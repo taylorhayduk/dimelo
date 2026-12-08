@@ -2,14 +2,16 @@
 // with a corpus.json manifest (kinds, skills, error categories) and item files.
 // The facts table stores ids and skills as text, and this module validates them.
 import { createRequire } from "node:module";
-import type { CorpusManifest, VocabItem } from "./types.js";
+import type { CorpusManifest, GrammarItem, Item, VocabItem } from "./types.js";
 
-export type { CorpusManifest, Level, PartOfSpeech, VocabItem } from "./types.js";
+export type { CorpusManifest, GrammarItem, Item, Level, PartOfSpeech, VocabItem } from "./types.js";
 export { LEVELS } from "./types.js";
 
 export interface Corpus {
   manifest: CorpusManifest;
   vocab: readonly VocabItem[];
+  /** Grammar points in curriculum order (by level, then as written). Empty if the corpus has none yet. */
+  grammar: readonly GrammarItem[];
 }
 
 // createRequire rather than an import attribute or import.meta.resolve, so it loads
@@ -22,7 +24,8 @@ function loadCorpus(id: string): Corpus {
   const vocab = Object.freeze(
     [...file.items].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id)),
   );
-  return { manifest, vocab };
+  const gram: { items: GrammarItem[] } = manifest.files.gram ? load(`../data/${id}/${manifest.files.gram}`) : { items: [] };
+  return { manifest, vocab, grammar: Object.freeze([...gram.items]) };
 }
 
 /** Every corpus shipped in this package, by id. Add a language by adding a folder and a line here. */
@@ -36,15 +39,18 @@ export const corpusVersion = corpora[DEFAULT_CORPUS].manifest.version;
 /** Spanish vocab, highest priority first. */
 export const vocab = corpora[DEFAULT_CORPUS].vocab;
 
-const items = new Map<string, VocabItem>();
-for (const c of Object.values(corpora)) for (const i of c.vocab) items.set(i.id, i);
+/** Spanish grammar points, A1 first. */
+export const grammar = corpora[DEFAULT_CORPUS].grammar;
+
+const items = new Map<string, Item>();
+for (const c of Object.values(corpora)) for (const i of [...c.vocab, ...c.grammar]) items.set(i.id, i);
 
 /** "es:vocab:casa:noun" -> "es" */
 export function corpusOf(itemId: string): string {
   return itemId.split(":", 1)[0];
 }
 
-export function getItem(id: string): VocabItem | undefined {
+export function getItem(id: string): Item | undefined {
   return items.get(id);
 }
 

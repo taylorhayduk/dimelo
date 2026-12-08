@@ -124,3 +124,25 @@ export interface VocabItem {
   /** Common inflected forms, for matching answers. */
   forms: string[];
 }
+
+/** A grammar point as committed to data/<corpus>/gram.v<N>.json. Written by hand, reviewed, never generated at build time. */
+export interface GrammarItem {
+  /** `${corpus}:gram:${slug}`, e.g. "es:gram:ser-identity". */
+  id: string;
+  type: "gram";
+  level: Level;
+  title: string;
+  /** One plain-English line, no grammar jargon beyond the title. */
+  rule: string;
+  examples: { es: string; en: string }[];
+  /** Grammar or vocab ids to learn first. */
+  prerequisites: string[];
+  /** Skills from corpus.json that this point exercises. */
+  skills: string[];
+  /** Error tags the grader may use for this point: <corpus>:<category>:<detail>. */
+  errorTags: string[];
+  /** Where the point sits in the reference curriculum, e.g. "PCIC Gramática: El verbo". */
+  refs: string[];
+}
+
+export type Item = VocabItem | GrammarItem;
