@@ -1,4 +1,5 @@
-// The attempts table: answers waiting to be graded. See migrations/003_attempts.sql.
+// Attempts (append-only answers) and attempt_events (what happened to each).
+// See migrations/003_attempts.sql and 004_append_only_attempts.sql.
 import type pg from "pg";
 
 /** What the grader checks an answer against. A snapshot taken when the answer arrives. */
@@ -12,17 +13,38 @@ export type AttemptCard = {
   items: { itemId: string; skill: string; expect: string }[];
 };
 
+export type AttemptOutcome = "answered" | "dont_know" | "skipped" | "timeout";
+
+/** How the answer was given. All optional: a placement answer just has the defaults. */
+export type AttemptContext = {
+  /** Default "answered". "dont_know" and "skipped" may come without text or audio. */
+  outcome?: AttemptOutcome;
+  /** Card shown -> answer started, in ms. */
+  latencyMs?: number | null;
+  hintUsed?: boolean;
+  shownAt?: Date | null;
+  corpusVersion?: number | null;
+};
+
 export type NewAttempt = {
   id?: string;
   userId: string;
   kind: "placement" | "practice";
   cardId: string;
   card: AttemptCard;
-} & ({ source: "typed"; typedAnswer: string } | { source: "spoken"; audio: Buffer; audioType: string });
+} & AttemptContext & (
+  | { source: "typed"; typedAnswer: string }
+  | { source: "spoken"; audio: Buffer; audioType: string }
+  | { source: "typed" | "spoken"; outcome: "dont_know" | "skipped" | "timeout" }
+);
 
 export type AttemptStatus = "pending" | "graded" | "failed";
 
-/** An attempt without its audio bytes (those are only read by the transcribe step). */
+/**
+ * An attempt as the app sees it: the immutable row (without its audio bytes, which
+ * only the transcribe step reads) plus what its events say so far. status,
+ * transcript, correct, feedback, error and runId are derived from attempt_events.
+ */
 export type Attempt = {
   id: string;
   userId: string;
@@ -33,36 +55,53 @@ export type Attempt = {
   typedAnswer: string | null;
   audioType: string | null;
   audioBytes: number;
+  outcome: AttemptOutcome;
+  latencyMs: number | null;
+  hintUsed: boolean;
+  shownAt: Date | null;
+  corpusVersion: number | null;
   transcript: string | null;
   status: AttemptStatus;
   correct: boolean | null;
   feedback: string | null;
+  grader: string | null;
   error: string | null;
   runId: string | null;
   createdAt: Date;
   gradedAt: Date | null;
 };
 
-const SELECT = `id::text, user_id, kind, card_id, card, source, typed_answer, audio_type,
-  coalesce(octet_length(audio), 0) AS audio_bytes, transcript, status, correct, feedback, error,
-  run_id, created_at, graded_at`;
+export type AttemptEventKind = "run_started" | "transcribed" | "graded" | "failed";
+
+// The attempt row plus its latest event of each kind. At most one terminal event
+// (graded | failed) exists per attempt: a unique index guarantees it.
+const SELECT = `a.id::text, a.user_id, a.kind, a.card_id, a.card, a.source, a.typed_answer, a.audio_type,
+  coalesce(octet_length(a.audio), 0) AS audio_bytes, a.outcome, a.latency_ms, a.hint_used, a.shown_at,
+  a.corpus_version, a.created_at,
+  (SELECT e.run_id FROM attempt_events e WHERE e.attempt_id = a.id AND e.kind = 'run_started' ORDER BY e.id DESC LIMIT 1) AS run_id,
+  (SELECT e.transcript FROM attempt_events e WHERE e.attempt_id = a.id AND e.kind = 'transcribed' ORDER BY e.id DESC LIMIT 1) AS transcript,
+  coalesce(t.kind, 'pending') AS status, t.correct, t.feedback, t.grader, t.error, t.created_at AS graded_at`;
+const FROM = `attempts a LEFT JOIN attempt_events t ON t.attempt_id = a.id AND t.kind IN ('graded','failed')`;
 
 export async function createAttempt(db: pg.Pool, a: NewAttempt): Promise<Attempt> {
+  const typed = "typedAnswer" in a ? a.typedAnswer : null;
+  const audio = "audio" in a ? a.audio : null;
+  const audioType = "audioType" in a ? a.audioType : null;
   const { rows } = await db.query(
-    `INSERT INTO attempts (id, user_id, kind, card_id, card, source, typed_answer, audio, audio_type)
-     VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${SELECT}`,
+    `INSERT INTO attempts (id, user_id, kind, card_id, card, source, typed_answer, audio, audio_type,
+                           outcome, latency_ms, hint_used, shown_at, corpus_version)
+     VALUES (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     RETURNING id::text`,
     [
-      a.id ?? null, a.userId, a.kind, a.cardId, JSON.stringify(a.card), a.source,
-      a.source === "typed" ? a.typedAnswer : null,
-      a.source === "spoken" ? a.audio : null,
-      a.source === "spoken" ? a.audioType : null,
+      a.id ?? null, a.userId, a.kind, a.cardId, JSON.stringify(a.card), a.source, typed, audio, audioType,
+      a.outcome ?? "answered", a.latencyMs ?? null, a.hintUsed ?? false, a.shownAt ?? null, a.corpusVersion ?? null,
     ],
   );
-  return toAttempt(rows[0]);
+  return (await getAttempt(db, rows[0].id))!;
 }
 
-export async function getAttempt(db: pg.Pool, id: string): Promise<Attempt | undefined> {
-  const { rows } = await db.query(`SELECT ${SELECT} FROM attempts WHERE id = $1`, [id]);
+export async function getAttempt(db: pg.Pool | pg.PoolClient, id: string): Promise<Attempt | undefined> {
+  const { rows } = await db.query(`SELECT ${SELECT} FROM ${FROM} WHERE a.id = $1`, [id]);
   return rows[0] && toAttempt(rows[0]);
 }
 
@@ -75,8 +114,8 @@ export async function getAttemptAudio(db: pg.Pool, id: string): Promise<{ audio:
 /** A user's attempts, newest first. */
 export async function listAttempts(db: pg.Pool, userId: string, opts: { kind?: string; limit?: number } = {}): Promise<Attempt[]> {
   const { rows } = await db.query(
-    `SELECT ${SELECT} FROM attempts WHERE user_id = $1 AND ($2::text IS NULL OR kind = $2)
-     ORDER BY created_at DESC, id DESC LIMIT $3`,
+    `SELECT ${SELECT} FROM ${FROM} WHERE a.user_id = $1 AND ($2::text IS NULL OR a.kind = $2)
+     ORDER BY a.created_at DESC, a.id DESC LIMIT $3`,
     [userId, opts.kind ?? null, opts.limit ?? 200],
   );
   return rows.map(toAttempt);
@@ -84,7 +123,8 @@ export async function listAttempts(db: pg.Pool, userId: string, opts: { kind?: s
 
 export async function countAttempts(db: pg.Pool, userId: string): Promise<Record<AttemptStatus, number>> {
   const { rows } = await db.query(
-    "SELECT status, count(*)::int AS n FROM attempts WHERE user_id = $1 GROUP BY status",
+    `SELECT coalesce(t.kind, 'pending') AS status, count(*)::int AS n FROM ${FROM}
+      WHERE a.user_id = $1 GROUP BY 1`,
     [userId],
   );
   const out: Record<AttemptStatus, number> = { pending: 0, graded: 0, failed: 0 };
@@ -92,45 +132,78 @@ export async function countAttempts(db: pg.Pool, userId: string): Promise<Record
   return out;
 }
 
-export async function setAttemptRun(db: pg.Pool, id: string, runId: string): Promise<void> {
-  await db.query("UPDATE attempts SET run_id = $2 WHERE id = $1", [id, runId]);
-}
-
-export async function setTranscript(db: pg.Pool, id: string, transcript: string): Promise<void> {
-  await db.query("UPDATE attempts SET transcript = $2 WHERE id = $1", [id, transcript]);
-}
-
-/** Mark graded. Only a pending attempt moves, so a replayed flow can't regrade. Returns whether it moved. */
-export async function markGraded(
+/** Append one event. Returns false if it was a second terminal event (already graded or failed). */
+async function appendEvent(
   db: pg.Pool | pg.PoolClient,
-  id: string,
-  result: { correct: boolean; feedback: string },
+  attemptId: string,
+  kind: AttemptEventKind,
+  fields: { runId?: string; transcript?: string; correct?: boolean; feedback?: string; grader?: string; error?: string } = {},
 ): Promise<boolean> {
   const res = await db.query(
-    "UPDATE attempts SET status = 'graded', correct = $2, feedback = $3, graded_at = now(), error = NULL WHERE id = $1 AND status = 'pending'",
-    [id, result.correct, result.feedback],
+    `INSERT INTO attempt_events (attempt_id, kind, run_id, transcript, correct, feedback, grader, error)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (attempt_id) WHERE kind IN ('graded','failed') DO NOTHING`,
+    [
+      attemptId, kind, fields.runId ?? null, fields.transcript ?? null, fields.correct ?? null,
+      fields.feedback ?? null, fields.grader ?? null, fields.error ?? null,
+    ],
   );
   return (res.rowCount ?? 0) > 0;
 }
 
-export async function markFailed(db: pg.Pool, id: string, error: string): Promise<void> {
-  await db.query(
-    "UPDATE attempts SET status = 'failed', error = $2, graded_at = now() WHERE id = $1 AND status = 'pending'",
-    [id, error.slice(0, 500)],
-  );
+/** The gradeAnswer run started for this attempt (for the dashboard link). */
+export async function setAttemptRun(db: pg.Pool, id: string, runId: string): Promise<void> {
+  await appendEvent(db, id, "run_started", { runId });
 }
 
-/** Part of "reset my ledger": the inbox goes too. */
+/** The transcribe step's result. A replay appends another; the latest wins. */
+export async function setTranscript(db: pg.Pool, id: string, transcript: string): Promise<void> {
+  await appendEvent(db, id, "transcribed", { transcript });
+}
+
+/**
+ * Record the grade. Only the first terminal event sticks (unique index), so a
+ * replayed flow can't regrade. Returns whether this call recorded it; call it in
+ * the same transaction as appendFacts and roll back on false.
+ */
+export async function markGraded(
+  db: pg.Pool | pg.PoolClient,
+  id: string,
+  result: { correct: boolean; feedback: string; grader?: string },
+): Promise<boolean> {
+  return appendEvent(db, id, "graded", result);
+}
+
+/** Give up on grading. Does nothing if the attempt is already graded or failed. */
+export async function markFailed(db: pg.Pool, id: string, error: string): Promise<void> {
+  await appendEvent(db, id, "failed", { error: error.slice(0, 500) });
+}
+
+/** Part of "reset my ledger": the attempts and their events go too (the one sanctioned delete). */
 export async function resetAttempts(db: pg.Pool | pg.PoolClient, userId: string): Promise<number> {
-  const res = await db.query("DELETE FROM attempts WHERE user_id = $1", [userId]);
-  return res.rowCount ?? 0;
+  const client = "release" in db ? db : await db.connect();
+  const own = client !== db;
+  try {
+    if (own) await client.query("BEGIN");
+    await client.query("SET LOCAL dimelo.allow_ledger_delete = 'on'");
+    const res = await client.query("DELETE FROM attempts WHERE user_id = $1", [userId]);
+    if (own) await client.query("COMMIT");
+    return res.rowCount ?? 0;
+  } catch (err) {
+    if (own) await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    if (own) (client as pg.PoolClient).release();
+  }
 }
 
 function toAttempt(r: Record<string, any>): Attempt {
   return {
     id: r.id, userId: r.user_id, kind: r.kind, cardId: r.card_id, card: r.card, source: r.source,
     typedAnswer: r.typed_answer, audioType: r.audio_type, audioBytes: Number(r.audio_bytes),
-    transcript: r.transcript, status: r.status, correct: r.correct, feedback: r.feedback,
+    outcome: r.outcome, latencyMs: r.latency_ms, hintUsed: r.hint_used, shownAt: r.shown_at,
+    corpusVersion: r.corpus_version,
+    transcript: r.transcript, status: r.status, correct: r.correct, feedback: r.feedback, grader: r.grader,
     error: r.error, runId: r.run_id, createdAt: r.created_at, gradedAt: r.graded_at,
   };
 }

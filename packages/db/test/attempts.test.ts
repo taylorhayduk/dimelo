@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type pg from "pg";
 import {
   countAttempts, createAttempt, createPool, getAttempt, getAttemptAudio, listAttempts,
-  markFailed, markGraded, resetAttempts, setTranscript,
+  markFailed, markGraded, resetAttempts, setAttemptRun, setTranscript, appendFacts, listFacts,
 } from "../src/index.js";
 import { createTestDatabase, insertUser, type TestDatabase } from "@dimelo/testkit";
 
@@ -63,5 +63,60 @@ describe("attempts", () => {
 
     expect(await resetAttempts(pool, userId)).toBe(3);
     expect(await countAttempts(pool, other)).toEqual({ pending: 1, graded: 0, failed: 0 });
+  });
+
+  it("is append-only: attempts and their events refuse UPDATE, and DELETE without the opt-in", async () => {
+    const a = await createAttempt(pool, { userId, kind: "practice", cardId: "x", card, source: "typed", typedAnswer: "casa" });
+    await setTranscript(pool, a.id, "casa");
+    await expect(pool.query("UPDATE attempts SET card_id = 'y' WHERE id = $1", [a.id])).rejects.toThrow(/attempts is append-only/);
+    await expect(pool.query("DELETE FROM attempts WHERE id = $1", [a.id])).rejects.toThrow(/DELETE needs/);
+    await expect(pool.query("UPDATE attempt_events SET transcript = 'x' WHERE attempt_id = $1", [a.id]))
+      .rejects.toThrow(/attempt_events is append-only/);
+    await expect(pool.query("TRUNCATE attempt_events")).rejects.toThrow(/append-only/);
+  });
+
+  it("derives status, transcript and run from events: latest transcript wins, first terminal event sticks", async () => {
+    const a = await createAttempt(pool, { userId, kind: "practice", cardId: "x", card, source: "typed", typedAnswer: "la casa" });
+    await setAttemptRun(pool, a.id, "flw-1");
+    await setTranscript(pool, a.id, "la cosa");
+    await setTranscript(pool, a.id, "la casa");
+    expect(await getAttempt(pool, a.id)).toMatchObject({ status: "pending", transcript: "la casa", runId: "flw-1", gradedAt: null });
+    expect(await markGraded(pool, a.id, { correct: true, feedback: "Right.", grader: "fake@1" })).toBe(true);
+    await markFailed(pool, a.id, "late failure");
+    const got = await getAttempt(pool, a.id);
+    expect(got).toMatchObject({ status: "graded", correct: true, grader: "fake@1", error: null });
+    expect(got!.gradedAt).toBeInstanceOf(Date);
+    const { rows } = await pool.query("SELECT kind FROM attempt_events WHERE attempt_id = $1 ORDER BY id", [a.id]);
+    expect(rows.map((r) => r.kind)).toEqual(["run_started", "transcribed", "transcribed", "graded"]);
+  });
+
+  it("records how the answer was given: an \"I don't know\" needs no text, latency and hint are kept", async () => {
+    const a = await createAttempt(pool, {
+      userId, kind: "practice", cardId: "es:vocab:casa:noun", card: { ...card, why: "review" },
+      source: "typed", outcome: "dont_know", latencyMs: 4200, hintUsed: true, shownAt: new Date("2026-12-08T10:00:00Z"), corpusVersion: 2,
+    });
+    expect(a).toMatchObject({ outcome: "dont_know", typedAnswer: null, latencyMs: 4200, hintUsed: true, corpusVersion: 2, card: { why: "review" } });
+    expect(a.shownAt?.toISOString()).toBe("2026-12-08T10:00:00.000Z");
+    const plain = await createAttempt(pool, { userId, kind: "placement", cardId: "x", card, source: "typed", typedAnswer: "?" });
+    expect(plain).toMatchObject({ outcome: "answered", latencyMs: null, hintUsed: false });
+  });
+});
+
+describe("facts: AI-facing detail", () => {
+  it("round-trips slot, expected, produced, features, confusedWith and confidence, and leaves them null when absent", async () => {
+    const attemptId = crypto.randomUUID();
+    const base = { userId, attemptId, corpusVersion: 2, source: "spoken" as const, grader: "fake@1" };
+    await appendFacts(pool, [
+      { ...base, itemId: "es:vocab:comer:verb", skill: "form", correct: false, errorTags: ["es:aspect:preterite-for-imperfect"],
+        slot: 1, expected: "comía", produced: "comí", features: { Tense: "Imp", Person: "1", Number: "Sing" }, confidence: 0.9 },
+      { ...base, itemId: "es:vocab:saber:verb", skill: "recall", correct: false, errorTags: ["es:lexical:saber-conocer"],
+        slot: 2, expected: "sabes", produced: "conoces", confusedWith: "es:vocab:conocer:verb" },
+      { ...base, itemId: "es:vocab:casa:noun", skill: "recall", correct: true },
+    ]);
+    const facts = (await listFacts(pool, userId)).filter((f) => f.attemptId === attemptId);
+    expect(facts[0]).toMatchObject({ slot: 1, expected: "comía", produced: "comí", features: { Tense: "Imp", Person: "1", Number: "Sing" }, confusedWith: null });
+    expect(facts[0].confidence).toBeCloseTo(0.9);
+    expect(facts[1]).toMatchObject({ slot: 2, confusedWith: "es:vocab:conocer:verb" });
+    expect(facts[2]).toMatchObject({ slot: null, expected: null, produced: null, features: null, confusedWith: null, confidence: null });
   });
 });

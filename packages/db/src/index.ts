@@ -27,20 +27,36 @@ export type FactInput = {
   grader: string;
   prompt?: string | null;
   answer?: string | null;
+  /** Facts about the same word or span of one answer share a slot (0, 1, 2...). Ties word x grammar. */
+  slot?: number | null;
+  /** The form that was right here, e.g. 'comía'. */
+  expected?: string | null;
+  /** The form the learner gave, e.g. 'comí'. null: omitted or didn't know. */
+  produced?: string | null;
+  /** Universal Dependencies features of the expected form, e.g. { Tense: 'Imp', Person: '1' }. */
+  features?: Record<string, string> | null;
+  /** The corpus item used instead of the expected one, e.g. 'es:vocab:conocer:verb'. */
+  confusedWith?: string | null;
+  /** The grader's (or speech-to-text's) confidence in this fact, 0..1. */
+  confidence?: number | null;
 };
 
-export type Fact = Required<Omit<FactInput, "score" | "prompt" | "answer">> & {
+/** The optional, AI-facing detail on a fact (see docs/ledger-ai-ready.md). */
+type FactDetail = "slot" | "expected" | "produced" | "features" | "confusedWith" | "confidence";
+
+export type Fact = Required<Omit<FactInput, "score" | "prompt" | "answer" | FactDetail>> & {
   id: string;
   corpus: string;
   score: number | null;
   prompt: string | null;
   answer: string | null;
   createdAt: Date;
-};
+} & { [K in FactDetail]: NonNullable<FactInput[K]> | null };
 
 const COLUMNS = [
   "user_id", "attempt_id", "corpus", "item_id", "skill", "correct", "score",
   "error_tags", "corpus_version", "source", "grader", "prompt", "answer",
+  "slot", "expected", "produced", "features", "confused_with", "confidence",
 ] as const;
 
 /**
@@ -56,6 +72,8 @@ export async function appendFacts(db: pg.Pool | pg.PoolClient, facts: FactInput[
     const values = [
       f.userId, f.attemptId, f.itemId.split(":", 1)[0], f.itemId, f.skill, f.correct, f.score ?? null,
       f.errorTags ?? [], f.corpusVersion, f.source, f.grader, f.prompt ?? null, f.answer ?? null,
+      f.slot ?? null, f.expected ?? null, f.produced ?? null, f.features ? JSON.stringify(f.features) : null,
+      f.confusedWith ?? null, f.confidence ?? null,
     ];
     return `(${values.map((v) => `$${params.push(v)}`).join(", ")})`;
   });
@@ -81,6 +99,8 @@ function toFact(r: Record<string, any>): Fact {
     skill: r.skill, correct: r.correct, score: r.score, errorTags: r.error_tags,
     corpusVersion: r.corpus_version, source: r.source, grader: r.grader,
     prompt: r.prompt, answer: r.answer, createdAt: r.created_at,
+    slot: r.slot, expected: r.expected, produced: r.produced, features: r.features,
+    confusedWith: r.confused_with, confidence: r.confidence,
   };
 }
 

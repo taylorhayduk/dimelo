@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import type pg from "pg";
-import { appendFacts, createPool, getAttempt } from "@dimelo/db";
+import { appendFacts, createPool, getAttempt, markGraded } from "@dimelo/db";
 import { corpora, getPlacementSentence } from "@dimelo/corpus";
 import { createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
 import { createApp } from "../src/app.js";
@@ -110,7 +110,7 @@ describe("GET /api/placement/result", () => {
     for (const [cardId, attemptId] of Object.entries(ids)) {
       const s = getPlacementSentence(cardId)!;
       await appendFacts(pool, s.items.map((i) => factInput({ userId, attemptId, itemId: i.itemId, skill: i.skill, correct: s.level !== "B1" })));
-      await pool.query("UPDATE attempts SET status = 'graded' WHERE id = $1", [attemptId]);
+      await markGraded(pool, attemptId, { correct: s.level !== "B1", feedback: "ok" });
     }
     res = await request(app).get("/api/placement/result").set("x-test-user", userId).expect(200);
     expect(res.body).toMatchObject({ level: "A2", done: true });

@@ -106,8 +106,9 @@ export async function gradeAttempt(db: pg.Pool, ai: Providers, attemptId: string
 }
 
 /**
- * Step 3. Append one fact per checked item and mark the attempt graded, in one
- * transaction. If the attempt was already graded (a replay), nothing is written.
+ * Step 3. Append one fact per checked item and a 'graded' attempt event, in one
+ * transaction. If the attempt was already graded or failed (a replay), nothing is
+ * written: attempt_events allows one terminal event per attempt.
  */
 export async function recordGrade(db: pg.Pool, attemptId: string, grade: Grade & { grader: string }): Promise<RecordResult> {
   const attempt = await getAttempt(db, attemptId);
@@ -116,6 +117,8 @@ export async function recordGrade(db: pg.Pool, attemptId: string, grade: Grade &
     userId: attempt.userId, attemptId, itemId: c.itemId, skill: c.skill, correct: c.correct, errorTags: c.errorTags,
     corpusVersion: corpora[corpusOf(c.itemId)].manifest.version, source: attempt.source, grader: grade.grader,
     prompt: attempt.card.prompt, answer: attempt.transcript,
+    slot: c.slot, expected: c.expected, produced: c.produced, features: c.features,
+    confusedWith: c.confusedWith, confidence: c.confidence,
   }));
   for (const f of facts) {
     const problem = validateFact(f);
@@ -124,7 +127,7 @@ export async function recordGrade(db: pg.Pool, attemptId: string, grade: Grade &
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-    if (!(await markGraded(client, attemptId, { correct: grade.correct, feedback: grade.feedback }))) {
+    if (!(await markGraded(client, attemptId, { correct: grade.correct, feedback: grade.feedback, grader: grade.grader }))) {
       await client.query("ROLLBACK");
       return { recorded: false, reason: "Already graded." };
     }
