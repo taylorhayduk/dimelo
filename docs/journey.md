@@ -215,7 +215,7 @@ The mix shifts as the map fills: probes take 60% of an empty deck and taper to 2
 
 ### Swiss-cheese probing
 
-Frequency ranks are split into geometric bands (1-64, 65-128, ... 4,097-8,000), because the chance of knowing a word falls roughly in a straight line with the log of its rank. Each band gets a value: the share still unseen × p(1−p) + a small floor, where p is the chance you know a word there. That p comes from the word map's own curve (`fitLogistic` in `estimate.ts`), so probing and the vocab estimate always agree.
+Frequency ranks are split into geometric bands (1-64, 65-128, ... 4,097-8,000), because the chance of knowing a word falls roughly in a straight line with the log of its rank. Each band gets a value: the share still unseen × p(1−p) + a small floor, where p is the chance you know a word there. That p comes from the vocab estimate's own curve (`latentEstimate` in `estimate.ts`, see the next entry), so probing and the estimate always agree.
 
 p(1−p) is the useful part. A band you clearly know (p near 1) teaches us nothing new, and nor does a band far past your level (p near 0). The boundary, where p is near ½, is where one answer moves the estimate most, so it gets most of the probes. The floor keeps every band in play eventually.
 
@@ -230,3 +230,54 @@ A test simulates a learner who knows every word up to rank 300 and nothing past 
 - The `generateCards` workflow task runs the same function, for the nightly cron, and later for model-written prompts. Nothing is stored: the deck replays from the ledger.
 
 Still to do: the practice page that drives the session reducer with real recordings, and the `gradeAnswer` flow feeding it grades.
+
+## 2026-12-08: A better best fit for "how many words do you know"
+
+Taylor asked for a better "best fit" behind the vocab estimate: one that sees every tested word at every level, and a chart of the guess that shows missed words too.
+
+### What was wrong with the old one
+
+The previous estimator (500-word bands pulled toward a logistic curve) saw one bit per word: "active or better", or not. That throws away most of what the ledger knows. A word answered right five times and a word guessed right once both read as known. A word you know but fumbled once drops two levels and reads as unknown. So the estimate ran **low**, by 100 to 600 words in simulation, and its 90% interval caught the truth only about 73% of the time.
+
+### The candidates
+
+All five were run on simulated learners whose true vocabulary we know (`packages/fold/scripts/compare-estimators.ts`). Five learner shapes (a smooth S, a steep one, the demo's B1 learner, a cognate plateau, a sharp cliff), 60 to 1,000 tested words, the trainer's common-words-first sampling and uniform sampling, a typical, a strict and a lenient grader, and a run where every word was answered only once. 60 learners per scenario.
+
+| Method | What it is | Mean error | Mean bias | 90% interval covers truth |
+|---|---|---|---|---|
+| Bands (VST-style) | known share per 500-word band × band size, the way paper vocabulary-size tests score | 289 | 199 | 60% |
+| Isotonic | monotone (never rises with rank) step fit, by pool-adjacent-violators | 279 | 200 | n/a |
+| Anchored (old default) | bands pulled toward a logistic curve | 275 | 168 | 73% |
+| Level-weighted | logistic fit with each word counted by its level (seen 0.05 … mastered 1) | 276 | 211 | n/a |
+| **Latent (new default)** | each word known or not (hidden); answers are noisy evidence; logistic curve over log rank | **248** | **58** | **84%** |
+
+Errors are in words, averaged over all 26 scenarios. Bias is the average of each scenario's mean signed error, in absolute value.
+
+LexTALE-style tests (yes/no checklists with fake words to catch guessing) don't apply here: we grade real answers, so there's nothing to catch. The latent model does the same job (correcting for lucky guesses) from the answers themselves. A hierarchical Bayes model per band would be close to what the anchored method already approximates, so it wasn't worth building separately.
+
+### How the new one works
+
+`latentEstimate` uses the slip/guess model from cognitive-diagnosis testing (DINA). Each word is either known or not, and we never see which. A known word is answered right with probability 1 − slip, an unknown one with probability guess. Whether you know a word follows a logistic curve in log rank, as before. It's fit by EM:
+
+1. For each tested word, compute P(known | its answers, its rank). Five right answers on a common word: about 1. One right answer on a rare word: high, but less sure, since that could be a lucky guess. Two misses: low.
+2. Refit the curve to those soft labels, and re-estimate slip and guess from the answers weighted by them. Beta priors (each worth about 40 answers) keep a handful of answers from deciding "every miss was a slip".
+
+The estimate is P(known) summed over tested words plus the curve summed over the untested ones. The interval combines the coin-flip spread of every word with the curve's own uncertainty.
+
+What it fixes is mostly bias. The single-answer runs show it best: a demo-like learner where each word got one answer was overestimated by about 380 words by every binary method and by 35 by this one. On a sharp cliff, the binary methods were 560 to 620 words off and this one 219.
+
+Where it's still weak: shapes a logistic can't draw (the cliff learner is overestimated by about 160 words), and a very lenient grader (40% lucky guesses) on a cognate-heavy learner. Two things tried and dropped:
+
+- A floor on the curve, for rare cognates you know anyway. It found the floor but didn't improve any number, so the simpler curve stayed.
+- Holding slip and guess fixed. It's worse when the grader is unusually strict or lenient (error 256 against 248, bias doubled). Learning them has one odd side effect: extra misses on words you otherwise get right raise the slip rate, which makes misses elsewhere slightly less damning. It's documented on the option.
+
+Swiss-cheese probing now uses the same curve, so the scheduler and the estimate still agree. One scheduler test's tolerance moved from 0.05 to 0.06. The model treats a right answer as strong but not certain evidence, so the band just inside the boundary is thinned a day or two later.
+
+### The chart
+
+The progress page's chart is now the fit itself. P(known) by rank on a square-root axis, with the fitted curve and its 90% band, and dots for the share known among tested words in each rank range. Every tested word is a tick: above the plot if its answers say you know it (shaded by mastery level), and below in orange if you missed it or don't know it yet. Totals of known and missed words sit above the chart, along with the slip and guess rates the model learned. Hover shows the word at that rank, the fitted chance, and the range's tested, known and missed counts. A table view lists the same numbers.
+
+The demo learner's estimate moved from about 2,900 to about 3,200 words, from B1 to B2. The simulated learner it's drawn from truly knows about 3,380.
+
+<Screenshot name="progress-best-fit" caption="Progress: the fitted curve with known words above and missed words below" />
+
