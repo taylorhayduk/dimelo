@@ -146,3 +146,33 @@ export interface GrammarItem {
 }
 
 export type Item = VocabItem | GrammarItem;
+
+/** One item a placement sentence tests, and the accent-free text a correct answer contains. */
+export interface PlacementCheck {
+  itemId: string;
+  skill: string;
+  /** Lower-case, accents stripped (see normalizeAnswer). A correct answer contains it. */
+  expect: string;
+}
+
+/** A sentence in the first-run placement: English to say in the target language. */
+export interface PlacementSentence {
+  /** `${corpus}:placement:NN`, in order of difficulty. */
+  id: string;
+  level: Level;
+  /** What the learner sees. */
+  en: string;
+  /** One correct answer. Never shown during the placement. */
+  es: string;
+  items: PlacementCheck[];
+}
+
+/** data/<corpus>/placement.v<N>.json: a short story told in sentences that get harder. */
+export interface PlacementSet {
+  corpus: string;
+  version: number;
+  title: string;
+  /** Plain one-line description of each self-rated level, A1 to C2. */
+  levels: Record<string, string>;
+  sentences: PlacementSentence[];
+}

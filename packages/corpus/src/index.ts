@@ -2,9 +2,10 @@
 // with a corpus.json manifest (kinds, skills, error categories) and item files.
 // The facts table stores ids and skills as text, and this module validates them.
 import { createRequire } from "node:module";
-import type { CorpusManifest, GrammarItem, Item, VocabItem } from "./types.js";
+import type { CorpusManifest, GrammarItem, Item, Level, PlacementSentence, PlacementSet, VocabItem } from "./types.js";
+import { LEVELS } from "./types.js";
 
-export type { CorpusManifest, GrammarItem, Item, Level, PartOfSpeech, VocabItem } from "./types.js";
+export type { CorpusManifest, GrammarItem, Item, Level, PartOfSpeech, PlacementCheck, PlacementSentence, PlacementSet, VocabItem } from "./types.js";
 export { LEVELS } from "./types.js";
 
 export interface Corpus {
@@ -12,6 +13,8 @@ export interface Corpus {
   vocab: readonly VocabItem[];
   /** Grammar points in curriculum order (by level, then as written). Empty if the corpus has none yet. */
   grammar: readonly GrammarItem[];
+  /** The first-run placement sentences, easiest first. Undefined if the corpus has none yet. */
+  placement?: PlacementSet;
 }
 
 // createRequire rather than an import attribute or import.meta.resolve, so it loads
@@ -25,7 +28,8 @@ function loadCorpus(id: string): Corpus {
     [...file.items].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id)),
   );
   const gram: { items: GrammarItem[] } = manifest.files.gram ? load(`../data/${id}/${manifest.files.gram}`) : { items: [] };
-  return { manifest, vocab, grammar: Object.freeze([...gram.items]) };
+  const placement: PlacementSet | undefined = manifest.files.placement ? load(`../data/${id}/${manifest.files.placement}`) : undefined;
+  return { manifest, vocab, grammar: Object.freeze([...gram.items]), placement };
 }
 
 /** Every corpus shipped in this package, by id. Add a language by adding a folder and a line here. */
@@ -105,4 +109,45 @@ export function cardPrompt(itemId: string): CardPrompt | undefined {
   }
   const ex = item.examples[0];
   return { itemId, prompt: ex?.en ?? item.title, hint: item.title, answer: ex?.es ?? item.rule };
+}
+
+/**
+ * Lower-case, strip accents and punctuation, squash spaces: how answers and
+ * placement `expect` strings are compared. Lenient on purpose, because a speech
+ * transcript's accents and punctuation say nothing about what the learner said.
+ */
+export function normalizeAnswer(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/** Self-rated levels offered on the first screen. C2 is offered even though the corpus stops at C1. */
+export const SELF_LEVELS = [...LEVELS, "C2"] as const;
+export type SelfLevel = (typeof SELF_LEVELS)[number];
+
+/** The most sentences one placement shows. */
+export const PLACEMENT_MAX = 25;
+
+/**
+ * The sentences to show someone who rates themselves `self`: start one level
+ * below it (so the first answers feel easy) and climb from there, at most
+ * PLACEMENT_MAX. C2 starts at B2, the same as C1.
+ */
+export function placementPlan(self: SelfLevel, corpus = DEFAULT_CORPUS): PlacementSentence[] {
+  const set = corpora[corpus]?.placement;
+  if (!set) return [];
+  const i = LEVELS.indexOf(self as Level);
+  const rated = i === -1 ? LEVELS.length - 1 : i; // C2 counts as C1
+  const start = LEVELS[Math.max(rated - 1, 0)];
+  const first = set.sentences.findIndex((s) => LEVELS.indexOf(s.level) >= LEVELS.indexOf(start));
+  return set.sentences.slice(Math.max(first, 0), Math.max(first, 0) + PLACEMENT_MAX);
+}
+
+/** A placement sentence by id, e.g. "es:placement:07". */
+export function getPlacementSentence(id: string): PlacementSentence | undefined {
+  return corpora[corpusOf(id)]?.placement?.sentences.find((s) => s.id === id);
 }
