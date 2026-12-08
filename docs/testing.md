@@ -22,7 +22,7 @@ Tests need a Postgres server they're allowed to create databases on. Pick one:
 | Option | How | When |
 | --- | --- | --- |
 | **Testcontainers** (default) | Nothing to set. A disposable `postgres:16-alpine` container starts for the run and is removed afterwards. | Docker is running. |
-| **The dev database's server** | `npm run test:compose` (after `npm run db:up`) | You already have the compose Postgres up and want to skip container startup. |
+| **The dev database's server** | `npm run test:compose` (after `npm run db:up`; uses host port 54329, or `DIMELO_PG_PORT`) | You already have the compose Postgres up and want to skip container startup. |
 | **Any server** | `TEST_DATABASE_URL=postgres://user:pass@host:5432/postgres npm test` | CI, or a machine without Docker. The user needs `CREATEDB`. |
 
 Tests never touch your dev database's data. They create their own databases (`dimelo_test_*`) next to it and drop them when done.

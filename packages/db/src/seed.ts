@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import type { VocabItem } from "@dimelo/corpus/types";
 import { createPool } from "./index.js";
+import { explainConnectionError } from "./diagnose.js";
 
 type Corpus = { version: number; items: VocabItem[] };
 
@@ -68,5 +69,5 @@ export async function seed(connectionString = process.env.DATABASE_URL): Promise
 if (import.meta.url === `file://${process.argv[1]}`) {
   seed()
     .then(({ upserted, pruned }) => console.log(`Seeded ${upserted} vocab items${pruned ? `, removed ${pruned} stale ones` : ""}.`))
-    .catch((e) => { console.error(e.message); process.exit(1); });
+    .catch((e) => { console.error(explainConnectionError(e) ?? e.message); process.exit(1); });
 }

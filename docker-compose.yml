@@ -7,7 +7,9 @@ services:
       POSTGRES_PASSWORD: dimelo
       POSTGRES_DB: dimelo
     ports:
-      - "5432:5432"
+      # Host port 54329, not 5432, so it never collides with a Postgres already on
+      # your machine (Homebrew, Postgres.app). Override with DIMELO_PG_PORT in .env.
+      - "${DIMELO_PG_PORT:-54329}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

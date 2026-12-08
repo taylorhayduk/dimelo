@@ -63,3 +63,4 @@ export async function resetVocabFacts(db: pg.Pool, userId: string): Promise<numb
 
 export { migrate } from "./migrate.js";
 export { seed } from "./seed.js";
+export { explainConnectionError } from "./diagnose.js";

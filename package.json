@@ -29,7 +29,7 @@
     "test:corpus": "vitest run --project corpus",
     "test:testkit": "vitest run --project testkit",
     "test:watch": "vitest",
-    "test:compose": "TEST_DATABASE_URL=postgres://dimelo:dimelo@localhost:5432/postgres vitest run",
+    "test:compose": "TEST_DATABASE_URL=postgres://dimelo:dimelo@localhost:${DIMELO_PG_PORT:-54329}/postgres vitest run",
     "dev:site": "npm run dev --prefix apps/site",
     "build:site": "npm run build --prefix apps/site",
     "corpus:generate": "npm run generate -w @dimelo/corpus",

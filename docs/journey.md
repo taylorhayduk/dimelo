@@ -80,3 +80,31 @@ The goal: test each service fully and on its own, with zero API keys and zero to
 Result: 33 tests across four projects, about two seconds against a running Postgres.
 
 <Screenshot name="tests-green" caption="npm test: every project green, no API keys set" />
+
+## 2026-12-08: First run on a real laptop: "role dimelo does not exist"
+
+The first `npm run db:setup` on my Mac failed straight away:
+
+```
+✔ Container dimelo-postgres-1  Healthy
+> tsx --env-file-if-exists=../../.env src/migrate.ts
+role "dimelo" does not exist
+```
+
+The container was fresh and healthy, and the `dimelo` role is created by the image's `POSTGRES_USER`, so the error made no sense until I looked at who answered. The laptop already runs its own Postgres on 5432. Docker published the container on `0.0.0.0:5432` without complaint, the host server answered on `localhost:5432` first, and that server has never heard of `dimelo`. Every tutorial that maps `5432:5432` has this trap, and the error points at auth, not at the port.
+
+I reproduced it in the sandbox by starting a second Postgres on 5432, then fixed it two ways:
+
+- **Avoid the clash.** Compose now publishes the dev database on host port `54329` (`DIMELO_PG_PORT` overrides it), and `.env.example`, `test:compose` and the docs use that port. Inside Docker it's still 5432, and on Render none of this applies, since `DATABASE_URL` comes from the Blueprint.
+- **Explain it when it happens anyway.** `packages/db/src/diagnose.ts` recognizes the "wrong server" errors (unknown role, bad password, missing database) on a local URL and prints what's going on, with the `lsof` command that shows who owns the port. Connection refused gets its own hint: run `npm run db:up`, and check the port matches.
+
+```
+Postgres at localhost:5432 rejected us: role "dimelo" does not exist
+
+That server is probably not Dímelo's Docker Postgres. Another Postgres (Homebrew,
+Postgres.app, an old container) is likely listening on the same port and answering first.
+
+  Check what's listening:  lsof -nP -iTCP:5432 -sTCP:LISTEN
+```
+
+Not a Render issue, so it stays out of the friction log.

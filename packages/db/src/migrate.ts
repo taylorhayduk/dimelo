@@ -3,6 +3,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createPool } from "./index.js";
+import { explainConnectionError } from "./diagnose.js";
 
 const dir = fileURLToPath(new URL("../migrations/", import.meta.url));
 
@@ -40,5 +41,5 @@ export async function migrate(connectionString = process.env.DATABASE_URL): Prom
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   migrate().then((a) => console.log(a.length ? `Applied: ${a.join(", ")}` : "Schema up to date."))
-    .catch((e) => { console.error(e.message); process.exit(1); });
+    .catch((e) => { console.error(explainConnectionError(e) ?? e.message); process.exit(1); });
 }
