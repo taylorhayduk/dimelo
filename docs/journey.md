@@ -306,3 +306,15 @@ Unlike `facts`, `attempts` is mutable: it's the grading inbox, not the record of
 <Screenshot name="workflow-runs-out-of-order" caption="Dashboard: gradeAnswer runs finishing out of order" />
 
 **What broke.** Render's local task server runs tasks but not flows yet (friction log #7), so `render workflows dev` can't run `gradeAnswer`. The flow body is a plain function, so a `gradeAnswerLocal` task runs the same body through a small inline `FlowContext` with the same retries, and the web service starts that task when `RENDER_USE_LOCAL_DEV=true`. On Render the real flow runs.
+
+### Follow-up: a short placement read as C1
+
+The placement thread caught it within the hour. A learner who rated themselves B1 and had their first sentences graded (18 to 34 words, all right) was estimated at about 5,300 to 6,400 words, C1. Every placement word is common (rank 3,400 at most), and with a vague prior a handful of right answers on common words let the curve swing up across the whole rare tail. The model was honest about it, with a range of 2,600 to 8,000, but the headline number was nonsense.
+
+Two changes:
+
+- **The placement level is now the prior.** `/api/progress` computes the placement level from the graded placement answers and passes it to the estimate as `levelHint`. `levelPrior` turns it into a prior on the curve that adds up to the middle of that level's band (2,250 words for B1), sd 0.6 on the intercept. That's roughly one level either way, and a few hundred answers override it. The same B1 learner now reads as about 2,900 to 3,050 words (range roughly 1,650 to 4,300).
+- **The default prior is tighter** (intercept sd 1.5, not 2.5) for learners with no placement.
+
+The simulation grew two learners far from the middle (a beginner at about 1,100 words and an advanced learner at about 6,100) and 25-word samples. Mean error across all 41 scenarios: 295 words with no level, 240 with the right placement level, and 402 when the placement is one level too high. That last case is the cost of trusting the placement: it washes out with more answers, as a test checks (1,000 answers from an advanced learner told "A2" land within 400 words of the unanchored estimate). `scripts/placement-estimates.ts` prints the before and after for every placement level.
+
