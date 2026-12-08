@@ -1,23 +1,16 @@
--- Vocab corpus and the append-only ledger of vocab facts.
-
--- Seeded from packages/db/seed/vocab.json. Upserted by `npm run db:seed`.
-CREATE TABLE vocab_items (
-  id               text PRIMARY KEY,              -- e.g. 'vocab.casa'
-  spanish          text NOT NULL,
-  english          text NOT NULL,
-  pos              text NOT NULL CHECK (pos IN ('verb','noun','adjective','adverb','conjunction','preposition')),
-  priority         integer NOT NULL CHECK (priority BETWEEN 0 AND 100),
-  prerequisite_ids text[] NOT NULL DEFAULT '{}',
-  corpus_version   integer NOT NULL,
-  created_at       timestamptz NOT NULL DEFAULT now()
-);
+-- The append-only ledger of vocab facts.
+--
+-- The vocab corpus is NOT stored in Postgres. It's versioned JSON in packages/corpus,
+-- loaded in code. vocab_item_id holds a corpus id like 'vocab:casa:noun', and the web
+-- service and the recordVocabFact task validate it against the corpus before writing.
+-- So there's no foreign key to a corpus table, on purpose.
 
 -- One row per time a user used a word, correctly or not.
 -- Immutable: never updated. Deleted only by an explicit ledger reset (see trigger).
 CREATE TABLE vocab_facts (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id       text NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
-  vocab_item_id text NOT NULL REFERENCES vocab_items(id),
+  vocab_item_id text NOT NULL CHECK (vocab_item_id <> ''),
   correct       boolean NOT NULL,
   source        text NOT NULL CHECK (source IN ('typed','spoken')),
   attempt_id    uuid,          -- groups facts from one answer (one answer can use several words)

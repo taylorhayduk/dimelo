@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@dimelo/db": "^0.1.0",
-    "@renderinc/sdk": "^1.14.0"
+    "@renderinc/sdk": "^1.14.0",
+    "@dimelo/corpus": "^0.1.0"
   },
   "devDependencies": {
     "@dimelo/testkit": "^0.1.0"

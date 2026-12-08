@@ -43,6 +43,7 @@ describe("registered tasks", () => {
     const res = await tasks.recordVocabFact.func(ctx, { userId, vocabItemId, correct: false, source: "typed" });
 
     expect(res.taskRunId).toBe("trn-fact");
+    if (!res.recorded) throw new Error(res.reason);
     const { rows } = await client.query("SELECT correct FROM vocab_facts WHERE id = $1", [res.factId]);
     expect(rows).toEqual([{ correct: false }]);
     await client.end();

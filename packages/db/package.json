@@ -8,12 +8,10 @@
   },
   "scripts": {
     "migrate": "tsx --env-file-if-exists=../../.env src/migrate.ts",
-    "seed": "tsx --env-file-if-exists=../../.env src/seed.ts",
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@dimelo/corpus": "^0.1.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {

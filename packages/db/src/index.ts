@@ -20,7 +20,11 @@ export type VocabFactInput = {
 
 export type VocabFact = VocabFactInput & { id: string; createdAt: Date };
 
-/** Append one fact to the ledger. The table refuses UPDATE, so this is the only write path. */
+/**
+ * Append one fact to the ledger. The table refuses UPDATE, so this is the only write path.
+ * vocabItemId is a corpus id (e.g. 'vocab:casa:noun'). The corpus isn't in Postgres, so
+ * callers validate it against @dimelo/corpus before calling this.
+ */
 export async function appendVocabFact(db: pg.Pool | pg.PoolClient, f: VocabFactInput): Promise<VocabFact> {
   const { rows } = await db.query(
     `INSERT INTO vocab_facts (user_id, vocab_item_id, correct, source, attempt_id, prompt, answer)
@@ -62,5 +66,4 @@ export async function resetVocabFacts(db: pg.Pool, userId: string): Promise<numb
 }
 
 export { migrate } from "./migrate.js";
-export { seed } from "./seed.js";
 export { explainConnectionError } from "./diagnose.js";

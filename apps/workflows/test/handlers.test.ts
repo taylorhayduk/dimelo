@@ -18,8 +18,9 @@ afterAll(async () => {
 });
 
 describe("handlers", () => {
-  it("dbPing reads the seeded corpus", async () => {
+  it("dbPing reaches Postgres and reports the in-code corpus", async () => {
     const res = await dbPing(pool);
+    expect(res.facts).toBe(0);
     expect(res.vocabItems).toBeGreaterThan(0);
     expect(res.now).toBeInstanceOf(Date);
   });
@@ -27,9 +28,17 @@ describe("handlers", () => {
   it("recordVocabFact appends exactly one fact", async () => {
     const userId = await insertUser(pool);
     const vocabItemId = await anyVocabItemId(pool);
-    const { factId } = await recordVocabFact(pool, { userId, vocabItemId, correct: true, source: "spoken" });
+    const res = await recordVocabFact(pool, { userId, vocabItemId, correct: true, source: "spoken" });
+    if (!res.recorded) throw new Error(res.reason);
     const facts = await listVocabFacts(pool, userId);
     expect(facts).toHaveLength(1);
-    expect(facts[0]).toMatchObject({ id: factId, vocabItemId, correct: true, source: "spoken" });
+    expect(facts[0]).toMatchObject({ id: res.factId, vocabItemId, correct: true, source: "spoken" });
+  });
+
+  it("recordVocabFact rejects an id that isn't in the corpus, without writing or throwing", async () => {
+    const userId = await insertUser(pool);
+    const res = await recordVocabFact(pool, { userId, vocabItemId: "vocab:nope:noun", correct: true, source: "typed" });
+    expect(res).toEqual({ recorded: false, reason: 'Unknown vocab item id: "vocab:nope:noun"' });
+    expect(await listVocabFacts(pool, userId)).toHaveLength(0);
   });
 });

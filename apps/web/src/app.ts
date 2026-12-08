@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import type pg from "pg";
 import { listVocabFacts, resetVocabFacts } from "@dimelo/db";
+import { corpusVersion, isVocabItemId, vocab } from "@dimelo/corpus";
 import { WorkflowsUnreachableError, type startTask as StartTask } from "./workflows.js";
 
 export type SessionUser = { id: string; email?: string; name?: string };
@@ -45,11 +46,9 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
     res.json((req as Authed).user);
   });
 
-  app.get("/api/vocab", async (_req, res) => {
-    const { rows } = await pool.query(
-      "SELECT id, spanish, english, pos, priority, prerequisite_ids FROM vocab_items ORDER BY priority DESC, id",
-    );
-    res.json(rows);
+  // The corpus is versioned JSON loaded in code, not a table.
+  app.get("/api/vocab", (_req, res) => {
+    res.json({ version: corpusVersion, items: vocab });
   });
 
   // Record a correct/incorrect use of a word. The web service doesn't write the ledger
@@ -58,6 +57,9 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
     const { vocabItemId, correct, answer, prompt } = req.body ?? {};
     if (typeof vocabItemId !== "string" || typeof correct !== "boolean") {
       return void res.status(400).json({ error: "Body needs vocabItemId (string) and correct (boolean)." });
+    }
+    if (!isVocabItemId(vocabItemId)) {
+      return void res.status(400).json({ error: `Unknown vocab item id: ${vocabItemId}` });
     }
     const run = await startTask("recordVocabFact", [
       { userId: (req as Authed).user.id, vocabItemId, correct, source: "typed", answer, prompt },

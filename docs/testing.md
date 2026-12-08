@@ -31,7 +31,7 @@ Tests never touch your dev database's data. They create their own databases (`di
 
 | Layer | Real | Faked |
 | --- | --- | --- |
-| Postgres | Real Postgres 16, real migrations, real seed | – |
+| Postgres | Real Postgres 16, real migrations | – |
 | Workflows | The real task and flow code | The task server: tasks run in-process through `task.func` with a fake context |
 | Auth | Better Auth itself, in `apps/web/test/auth.test.ts` | Everywhere else: an `x-test-user` header names the signed-in user |
 | AI providers | – | Always the fake provider; real calls are blocked |
@@ -42,9 +42,9 @@ Tests never touch your dev database's data. They create their own databases (`di
 A Vitest global setup (`packages/testkit/src/global-setup.ts`) runs once per test run:
 
 1. It starts Postgres, or connects to `TEST_DATABASE_URL`.
-2. It runs `migrate()` and `seed()` from `@dimelo/db` into a template database.
+2. It runs `migrate()` from `@dimelo/db` into a template database. (The corpus is JSON loaded in code, so there is nothing to seed.)
 
-Each test file then calls `createTestDatabase()`, which runs `CREATE DATABASE … TEMPLATE dimelo_test_template`. Cloning takes milliseconds, so every file starts from the same migrated, seeded, empty-ledger state and can't see rows written by any other file. Files run in parallel safely.
+Each test file then calls `createTestDatabase()`, which runs `CREATE DATABASE … TEMPLATE dimelo_test_template`. Cloning takes milliseconds, so every file starts from the same migrated, empty-ledger state and can't see rows written by any other file. Files run in parallel safely.
 
 ```ts
 import { createTestDatabase, insertUser } from "@dimelo/testkit";

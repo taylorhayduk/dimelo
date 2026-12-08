@@ -108,3 +108,24 @@ Postgres.app, an old container) is likely listening on the same port and answeri
 ```
 
 Not a Render issue, so it stays out of the friction log.
+
+## 2026-12-08: The corpus moves out of Postgres
+
+Until today the corpus was a `vocab_items` table, filled by a seed script, with `vocab_facts.vocab_item_id` as a foreign key into it. That followed the original brief ("load it into Postgres"), but it put two different kinds of data in one place: the corpus is authored content that changes only when the repo changes, and facts are things users did. I decided the database should hold only the facts.
+
+**What changed**
+
+- `vocab_items`, its migration and the seed script are gone. The corpus is versioned JSON in `packages/corpus`, loaded in code with `import { vocab, isVocabItemId } from "@dimelo/corpus"`.
+- `vocab_facts.vocab_item_id` is now plain text holding a corpus id (`vocab:casa:noun`), with no foreign key. Postgres still refuses an empty id and an unknown user, and the append-only triggers are unchanged.
+- The id is validated in code, in both places that can write: `POST /api/facts` returns a 400 for an unknown id, and the `recordVocabFact` task checks again, because a task can be started from anywhere, not just from the web service. The task returns `{ recorded: false, reason }` instead of throwing. A throw would be retried three times, and retrying can't fix a bad id.
+- `npm run db:setup` is now just "start Postgres, migrate". There's no seed step to forget, and no chance of the database and the repo disagreeing about what the corpus is.
+
+**Why it's better for this app**
+
+- The fold that computes "study next" reads the facts from Postgres and the corpus from memory. It never needs a join, so nothing is lost.
+- Changing a gloss is a code review of a JSON diff, deployed like any other change, not a data migration.
+- A fresh fork has one fewer moving part: the Blueprint only migrates.
+
+**The trade-off.** Without a foreign key, the database can't stop a fact pointing at an id that later leaves the corpus. That's acceptable here: facts are history, and the fold just skips ids it doesn't know.
+
+I edited migration `002` in place and deleted `003` instead of adding a "drop table" migration, because nothing has been deployed yet and a fresh fork shouldn't create a table only to drop it. An existing local database needs a reset: `docker compose down -v && npm run db:setup`.

@@ -19,7 +19,8 @@
   "dependencies": {
     "@dimelo/db": "^0.1.0",
     "@testcontainers/postgresql": "^12.2.2",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "@dimelo/corpus": "^0.1.0"
   },
   "devDependencies": {
     "@renderinc/sdk": "^1.14.0"

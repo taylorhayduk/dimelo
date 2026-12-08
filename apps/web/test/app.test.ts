@@ -34,10 +34,11 @@ describe("public routes", () => {
     await request(appWith().app).get("/healthz").expect(200, { ok: true });
   });
 
-  it("GET /api/vocab lists the seeded corpus by priority", async () => {
+  it("GET /api/vocab serves the in-code corpus by priority", async () => {
     const res = await request(appWith().app).get("/api/vocab").expect(200);
-    expect(res.body.length).toBeGreaterThan(0);
-    const priorities = res.body.map((r: { priority: number }) => r.priority);
+    expect(res.body.version).toBe(1);
+    expect(res.body.items.length).toBeGreaterThan(0);
+    const priorities = res.body.items.map((r: { priority: number }) => r.priority);
     expect(priorities).toEqual([...priorities].sort((a, b) => b - a));
   });
 });
@@ -60,6 +61,11 @@ describe("signed-in routes", () => {
     const { app, calls } = appWith();
     await request(app).post("/api/facts").set("x-test-user", userId).send({ vocabItemId: itemId }).expect(400);
     await request(app).post("/api/facts").set("x-test-user", userId).send({ correct: true }).expect(400);
+    await request(app)
+      .post("/api/facts")
+      .set("x-test-user", userId)
+      .send({ vocabItemId: "vocab:nope:noun", correct: true })
+      .expect(400, { error: "Unknown vocab item id: vocab:nope:noun" });
     expect(calls).toEqual([]);
   });
 

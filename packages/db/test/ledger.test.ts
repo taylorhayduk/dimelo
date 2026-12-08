@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type pg from "pg";
-import { appendVocabFact, createPool, listVocabFacts, migrate, resetVocabFacts, seed } from "../src/index.js";
+import { appendVocabFact, createPool, listVocabFacts, migrate, resetVocabFacts } from "../src/index.js";
 import { anyVocabItemId, createTestDatabase, insertUser, type TestDatabase } from "@dimelo/testkit";
 
 let tdb: TestDatabase;
@@ -21,12 +21,16 @@ afterAll(async () => {
   await tdb.drop();
 });
 
-describe("migrate and seed", () => {
-  it("are safe to run again on an up-to-date database", async () => {
+describe("migrate", () => {
+  it("is safe to run again on an up-to-date database", async () => {
     expect(await migrate(tdb.url)).toEqual([]);
-    const before = (await pool.query("SELECT count(*)::int AS n FROM vocab_items")).rows[0].n;
-    expect(await seed(tdb.url)).toEqual({ upserted: before, pruned: 0 });
-    expect((await pool.query("SELECT count(*)::int AS n FROM vocab_items")).rows[0].n).toBe(before);
+  });
+
+  it("keeps the corpus out of Postgres: facts only, no corpus table", async () => {
+    const { rows } = await pool.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'vocab%' ORDER BY 1",
+    );
+    expect(rows.map((r) => r.table_name)).toEqual(["vocab_facts"]);
   });
 });
 
@@ -53,10 +57,12 @@ describe("vocab_facts ledger", () => {
     await expect(pool.query("TRUNCATE vocab_facts")).rejects.toThrow(/append-only/);
   });
 
-  it("rejects facts for unknown words or users", async () => {
+  // Word ids are checked against the in-code corpus by the web service and the
+  // recordVocabFact task, not by Postgres. The database only refuses empty ids.
+  it("rejects facts with an empty word id or an unknown user", async () => {
     await expect(
-      appendVocabFact(pool, { userId, vocabItemId: "vocab.not-a-word", correct: true, source: "typed" }),
-    ).rejects.toThrow(/foreign key/);
+      appendVocabFact(pool, { userId, vocabItemId: "", correct: true, source: "typed" }),
+    ).rejects.toThrow(/check constraint/);
     await expect(
       appendVocabFact(pool, { userId: "nobody", vocabItemId: itemId, correct: true, source: "typed" }),
     ).rejects.toThrow(/foreign key/);

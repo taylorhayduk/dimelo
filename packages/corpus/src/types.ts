@@ -42,7 +42,7 @@ export interface BuildConfig {
 
 export type PartOfSpeech = "noun" | "verb" | "adjective" | "adverb" | "pronoun" | "determiner" | "preposition" | "conjunction" | "interjection";
 
-/** A vocab item as it is committed to data/vocab.v1.json and seeded into Postgres. */
+/** A vocab item as it is committed to data/vocab.v1.json. Loaded in code; never stored in Postgres. */
 export interface VocabItem {
   id: string;
   type: "vocab";

@@ -1,7 +1,7 @@
 import { pickEnglish } from "./parse.js";
 import type { BuildConfig, Curation, DictEntry, FrequencyRow, PartOfSpeech, VocabItem } from "./types.js";
 
-/** Source POS tags (Wiktionary style) to the names the vocab_items table uses. */
+/** Source POS tags (Wiktionary style) to the part-of-speech names the corpus uses. */
 export const POS_NAMES: Record<string, PartOfSpeech> = {
   n: "noun",
   v: "verb",

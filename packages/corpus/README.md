@@ -6,7 +6,7 @@ The vocab corpus Dímelo drills: the 150 most frequent Spanish content words (no
 
 ```
 frequency.csv (lemmatized OpenSubtitles counts) ─┐
-                                                 ├─> buildCorpus() ─> data/vocab.v1.json ─> packages/db seed ─> vocab_items
+                                                 ├─> buildCorpus() ─> data/vocab.v1.json ─> import { vocab } from "@dimelo/corpus"
 es-en.data (English Wiktionary, parsed)    ──────┤
 data/curation.json (hand fixes with reasons) ────┘
 ```
@@ -48,7 +48,7 @@ npm test -w @dimelo/corpus   # unit tests, offline, inline fixtures
 
 Sources are pinned to a commit and verified by SHA-256 before use, so a changed upstream file fails loudly instead of silently changing the corpus.
 
-To change the corpus, edit `data/curation.json` (or `DEFAULT_CONFIG` in `src/build.ts` for size and parts of speech), run `corpus:generate`, and review the JSON diff. Then `npm run db:seed` upserts it. Items that leave the corpus are deleted from `vocab_items` only if no fact references them.
+To change the corpus, edit `data/curation.json` (or `DEFAULT_CONFIG` in `src/build.ts` for size and parts of speech), run `corpus:generate`, and review the JSON diff. There's no seed step: the corpus isn't stored in Postgres, and services import it directly. Facts keep the ids they were written with, so if an item leaves the corpus its old facts stay in the ledger; the fold should skip ids it doesn't know.
 
 ## Why not generate it with an LLM?
 

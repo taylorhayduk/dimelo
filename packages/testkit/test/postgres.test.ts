@@ -16,8 +16,8 @@ describe("createTestDatabase", async () => {
     await b.drop();
   });
 
-  it("clones the migrated, seeded template", async () => {
-    const { rows } = await ca.query("SELECT count(*)::int AS n FROM vocab_items");
+  it("clones the migrated template", async () => {
+    const { rows } = await ca.query("SELECT count(*)::int AS n FROM schema_migrations");
     expect(rows[0].n).toBeGreaterThan(0);
   });
 

@@ -13,7 +13,8 @@
     "@dimelo/db": "^0.1.0",
     "@renderinc/sdk": "^1.14.0",
     "better-auth": "^1.7.30",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "@dimelo/corpus": "^0.1.0"
   },
   "devDependencies": {
     "@dimelo/testkit": "^0.1.0",

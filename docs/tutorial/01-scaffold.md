@@ -10,7 +10,7 @@ Render can deploy several services from one repo. Give each service its own dire
 apps/web         Express 5 + Better Auth        → Web Service
 apps/workflows   Render Workflows tasks         → Workflow
 apps/site        This tutorial (VitePress)      → Static Site
-packages/db      SQL migrations, seed, helpers  (shared)
+packages/db      SQL migrations, helpers        (shared)
 docs/            Markdown this site renders
 ```
 
@@ -57,7 +57,7 @@ You need Node 22+, Docker, and the [Render CLI](https://render.com/docs/cli).
 ```bash
 cp .env.example .env
 npm install
-npm run db:setup          # Postgres in Docker, migrate, seed 157 vocab items
+npm run db:setup          # Postgres in Docker, then migrate
 npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
 npm run dev:web           # terminal 2: http://localhost:3000
 ```
