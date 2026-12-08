@@ -1,11 +1,12 @@
 // One practice session, as a pure reducer the browser (or a test) can drive.
 //
-// prompt -> speak -> next, straight away. Grades arrive later, in any order. When a
-// miss lands, the learner sees a short "whoops" notice with the right answer, and the
-// item comes back a few cards later in the same session (one retry). Getting it right
-// minutes after seeing the answer is what makes it stick, and it's far better than
-// finding out only at the end. The end-of-session review is short: just what's still
-// wrong, plus what the probes found.
+// prompt -> answer -> next, straight away. Grades arrive later, in any order. When a
+// miss lands, a correction card is shuffled in right after the card on screen: the
+// English, what you said, and the right Spanish, with a "Got it" button. Pressing it
+// marks the correction seen and puts the item back in the queue a few cards later, to
+// be tested again from memory (one retry per item). Seeing the answer, then having to
+// produce it minutes later, is what makes it stick. The end-of-session review is
+// short: just what's still wrong, plus what the probes found.
 
 export interface SessionCard {
   /** Position-independent id for this showing of the card. */
@@ -14,25 +15,18 @@ export interface SessionCard {
   kind: string;
   /** True for the in-session second try after a miss. */
   retry: boolean;
+  /** Set on a correction card: which showing it corrects, and the grader's line. */
+  correction?: { of: number; explanation?: string };
 }
 
-export type CardStatus = "upcoming" | "pending" | "correct" | "missed" | "skipped";
-
-export interface Notice {
-  kind: "missed";
-  seq: number;
-  itemId: string;
-  /** Seq of the retry card, or null when the session had no room left for one. */
-  retrySeq: number | null;
-  explanation?: string;
-}
+/** Test cards: upcoming -> pending -> correct | missed, or upcoming -> skipped. Correction cards: upcoming -> seen. */
+export type CardStatus = "upcoming" | "pending" | "correct" | "missed" | "skipped" | "seen";
 
 export interface SessionState {
   queue: SessionCard[];
   /** Index into queue of the card on screen. queue.length means the session is over. */
   position: number;
   status: Record<number, CardStatus>;
-  notices: Notice[];
   nextSeq: number;
 }
 
@@ -40,16 +34,18 @@ export type SessionEvent =
   | { type: "answered"; seq: number }
   /** "I don't know": counts as a miss right away, no grading needed. Speeds up probing a lot. */
   | { type: "skipped"; seq: number }
-  | { type: "graded"; seq: number; correct: boolean; explanation?: string };
+  | { type: "graded"; seq: number; correct: boolean; explanation?: string }
+  /** "Got it" on a correction card. */
+  | { type: "acknowledged"; seq: number };
 
 export const SESSION = {
-  /** A missed item comes back this many cards after the one on screen when the grade lands. */
+  /** After "Got it", the item comes back as this many-th test card from then (corrections don't count). */
   retryGap: 3,
 } as const;
 
 export function startSession(cards: readonly { itemId: string; kind: string }[]): SessionState {
   const queue = cards.map((c, i) => ({ seq: i, itemId: c.itemId, kind: c.kind, retry: false }));
-  return { queue, position: 0, status: Object.fromEntries(queue.map((c) => [c.seq, "upcoming" as CardStatus])), notices: [], nextSeq: queue.length };
+  return { queue, position: 0, status: Object.fromEntries(queue.map((c) => [c.seq, "upcoming" as CardStatus])), nextSeq: queue.length };
 }
 
 export const current = (s: SessionState): SessionCard | undefined => s.queue[s.position];
@@ -59,40 +55,59 @@ export function reduce(s: SessionState, ev: SessionEvent): SessionState {
   const idx = s.queue.findIndex((c) => c.seq === ev.seq);
   if (idx < 0) return s;
   const card = s.queue[idx];
+  const advance = (status: CardStatus): SessionState =>
+    ({ ...s, position: Math.max(s.position, idx + 1), status: { ...s.status, [ev.seq]: status } });
   switch (ev.type) {
     case "answered": {
-      if (s.status[ev.seq] !== "upcoming") return s;
-      return { ...s, position: Math.max(s.position, idx + 1), status: { ...s.status, [ev.seq]: "pending" } };
+      if (card.correction || s.status[ev.seq] !== "upcoming") return s;
+      return advance("pending");
     }
     case "skipped": {
-      if (s.status[ev.seq] !== "upcoming") return s;
-      const moved = { ...s, position: Math.max(s.position, idx + 1), status: { ...s.status, [ev.seq]: "skipped" as CardStatus } };
-      return miss(moved, card);
+      if (card.correction || s.status[ev.seq] !== "upcoming") return s;
+      // The correction is the very next card: you asked for the answer.
+      return correct(advance("skipped"), card, undefined, true);
     }
     case "graded": {
       if (s.status[ev.seq] !== "pending") return s; // duplicate or late redelivery
       const next = { ...s, status: { ...s.status, [ev.seq]: (ev.correct ? "correct" : "missed") as CardStatus } };
-      return ev.correct ? next : miss(next, card, ev.explanation);
+      return ev.correct ? next : correct(next, card, ev.explanation, false);
+    }
+    case "acknowledged": {
+      if (!card.correction || s.status[ev.seq] !== "upcoming") return s;
+      return requeue(advance("seen"), card);
     }
   }
 }
 
-function miss(s: SessionState, card: SessionCard, explanation?: string): SessionState {
-  const hasRetry = card.retry || s.queue.some((c) => c.retry && c.itemId === card.itemId);
-  if (hasRetry) return { ...s, notices: [...s.notices, { kind: "missed", seq: card.seq, itemId: card.itemId, retrySeq: null, explanation }] };
-  // Only re-queue while the session is running; after the last card the review covers it.
-  if (s.position >= s.queue.length) {
-    return { ...s, notices: [...s.notices, { kind: "missed", seq: card.seq, itemId: card.itemId, retrySeq: null, explanation }] };
-  }
-  const retry: SessionCard = { seq: s.nextSeq, itemId: card.itemId, kind: card.kind, retry: true };
-  const at = Math.min(s.queue.length, s.position + SESSION.retryGap);
-  const queue = [...s.queue.slice(0, at), retry, ...s.queue.slice(at)];
+/** Shuffle a correction card in, right after the card on screen (or as the next card). */
+function correct(s: SessionState, card: SessionCard, explanation: string | undefined, next: boolean): SessionState {
+  // Once the last card is done the review covers it: no cards appear after the end.
+  if (s.position >= s.queue.length) return s;
+  const fix: SessionCard = { seq: s.nextSeq, itemId: card.itemId, kind: card.kind, retry: false, correction: { of: card.seq, explanation } };
+  // After any corrections already waiting there, so they come in the order of the misses.
+  let at = next ? s.position : s.position + 1;
+  if (!next) while (s.queue[at]?.correction) at++;
   return {
     ...s,
-    queue,
+    queue: [...s.queue.slice(0, at), fix, ...s.queue.slice(at)],
+    nextSeq: s.nextSeq + 1,
+    status: { ...s.status, [fix.seq]: "upcoming" },
+  };
+}
+
+/** After "Got it": test the item again a few cards on, once per session. */
+function requeue(s: SessionState, fix: SessionCard): SessionState {
+  const missed = s.queue.find((c) => c.seq === fix.correction!.of)!;
+  if (missed.retry || s.queue.some((c) => c.retry && c.itemId === fix.itemId)) return s;
+  const retry: SessionCard = { seq: s.nextSeq, itemId: fix.itemId, kind: fix.kind, retry: true };
+  // Count test cards only: other corrections in between don't make the gap.
+  let at = s.position;
+  for (let tests = 0; at < s.queue.length && tests < SESSION.retryGap - 1; at++) if (!s.queue[at].correction) tests++;
+  return {
+    ...s,
+    queue: [...s.queue.slice(0, at), retry, ...s.queue.slice(at)],
     nextSeq: s.nextSeq + 1,
     status: { ...s.status, [retry.seq]: "upcoming" },
-    notices: [...s.notices, { kind: "missed", seq: card.seq, itemId: card.itemId, retrySeq: retry.seq, explanation }],
   };
 }
 
@@ -113,7 +128,7 @@ export interface Review {
 
 export function review(s: SessionState): Review {
   const byItem = new Map<string, SessionCard[]>();
-  for (const c of s.queue) byItem.set(c.itemId, [...(byItem.get(c.itemId) ?? []), c]);
+  for (const c of s.queue) if (!c.correction) byItem.set(c.itemId, [...(byItem.get(c.itemId) ?? []), c]);
   const r: Review = { stillWrong: [], recovered: [], foundKnown: [], foundUnknown: [], correct: 0, answered: 0, pending: 0 };
   for (const [itemId, cards] of byItem) {
     const st = cards.map((c) => s.status[c.seq]);
