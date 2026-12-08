@@ -281,3 +281,28 @@ The demo learner's estimate moved from about 2,900 to about 3,200 words, from B1
 
 <Screenshot name="progress-best-fit" caption="Progress: the fitted curve with known words above and missed words below" />
 
+## 2026-12-08: Sign in, then a placement that grades in the background
+
+The app now has a front door. `/` sends you to `/login` if you're signed out, to the placement at `/welcome` if you have no facts and no answers yet, and to `/progress` otherwise. Login is Better Auth's email and password, the same as before, with a real page instead of the dev harness (which moved to `/dev`).
+
+<Screenshot name="login" caption="The login page" />
+
+**The placement.** You rate yourself from A1 to C2, each with one plain sentence about what that level can do. Then you get up to 25 English sentences, one per screen, with nothing else on it: the sentence, a Next button, a recording light, and a small "I've reached my limit" link. The sentences tell one short story (a day in a new city) and each is a little harder than the last, starting one level below your self-rating. Every sentence is tagged with the vocab and grammar items it tests, so one spoken sentence becomes five or six facts. They're hand-written in `packages/corpus/data/es/placement.v1.json`, and a test checks every tag against the corpus.
+
+<Screenshot name="placement-levels" caption="Self-rating, with the three ideas the app runs on: say it, don't wait, everything becomes a fact" />
+<Screenshot name="placement-sentence" caption="One sentence per screen: the English, Next, and the recording light" />
+
+**One clip per sentence.** The browser opens the microphone once and starts a new `MediaRecorder` for each sentence, so every Next closes exactly one clip. The clip uploads in the background while the next sentence is already on screen. No mic means a text box instead.
+
+**Attempts, then the flow.** Each upload becomes a row in a new `attempts` table: the clip, plus a snapshot of what to check. The web service starts the `gradeAnswer` flow with the attempt id only (run arguments are capped at 4 MB, and audio doesn't belong in run history), using the attempt id as the idempotency key so a retried start can't grade twice. The flow has three steps: transcribe, grade, record. The first two retry with backoff. The last one appends one fact per checked item and marks the attempt graded in a single transaction, and only a pending attempt can move, so a replay writes nothing twice. If a step fails for good, the attempt is marked failed and the UI stops waiting for it.
+
+Unlike `facts`, `attempts` is mutable: it's the grading inbox, not the record of what you know.
+
+**Zero keys.** The fake provider simulates a learner at `FAKE_LEARNER_LEVEL` (B1 by default): it returns the reference answer with some checked words dropped, more often the further an item sits above that level, and takes a random 0.8 to 4 seconds per answer. The same attempt always gets the same transcript, so replays are deterministic, and the variable delay means grades land out of order.
+
+**Landing on progress.** The progress page shows "5 of 8 graded" and checks every 5 seconds until nothing is pending, reloading its maps each time more grades land. Then it shows the placement level: the climb from A1 continues while each level's checked items are at least 70% right.
+
+<Screenshot name="progress-grading" caption="Grades landing: the queue drains while the word map fills in" />
+<Screenshot name="workflow-runs-out-of-order" caption="Dashboard: gradeAnswer runs finishing out of order" />
+
+**What broke.** Render's local task server runs tasks but not flows yet (friction log #7), so `render workflows dev` can't run `gradeAnswer`. The flow body is a plain function, so a `gradeAnswerLocal` task runs the same body through a small inline `FlowContext` with the same retries, and the web service starts that task when `RENDER_USE_LOCAL_DEV=true`. On Render the real flow runs.

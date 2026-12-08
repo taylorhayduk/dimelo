@@ -111,3 +111,21 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Suggested fix:** add a one-line prerequisite with the install command and "2.35.0+" to the SDK README's local dev section. Document `render --version` on the CLI page, and list the minimum version per feature (Workflows local dev: 2.35.0). Better still, have `render workflows dev` print an upgrade hint when the CLI is too old.
 
 **Workaround in this repo:** `scripts/check-render-cli.mjs` runs before `npm run dev:workflows`. It prints the right install command for your OS if `render` is missing, or an upgrade command if it's older than 2.35.0.
+
+## 7. The local task server can't run flows, and the SDK README doesn't say so
+
+- **Area:** [Workflows local development](https://render.com/docs/workflows-local-development), `@renderinc/sdk` 1.14.0 README
+- **Status:** found while building `gradeAnswer`; confirmed in the docs, not yet reproduced against the CLI
+
+**Steps to reproduce**
+
+1. Define a flow with `flow({ name: "gradeAnswer" }, async (ctx, id) => { await ctx.step(...) })`, following the SDK README's "Flows" section.
+2. Run `render workflows dev -- npm run dev` and start it from the web service with `render.workflows.startFlow("…/gradeAnswer", [id])` and `RENDER_USE_LOCAL_DEV=true`.
+
+**Expected:** the flow runs locally like a task does, or the SDK README's Flows section says up front that local dev doesn't support flows yet and suggests what to do instead.
+
+**Actual:** the local development page says the local task server "does not yet support flows (tasks only)". The SDK README documents flows and `render workflows dev` side by side and never mentions the gap. Flows are the feature you most want to try locally (steps, retries, replay), and there are no preview environments for workflows either, so the first real run of a flow is on Render.
+
+**Suggested fix:** one line in the SDK README's Flows section linking to the limitation. Better: have the local server run a flow's steps inline (no durability), and have `startFlow` against the local server fail with a clear "flows aren't supported locally yet" message.
+
+**Workaround in this repo:** the flow body is a plain function. `gradeAnswerLocal` is a task that runs that same body through an inline `FlowContext` (`apps/workflows/src/inline.ts`: same step retries, `StepError` on failure, nothing recorded), and `startFlow` in `apps/web/src/workflows.ts` starts the task instead when `RENDER_USE_LOCAL_DEV=true`.
