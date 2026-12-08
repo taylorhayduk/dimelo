@@ -1,6 +1,8 @@
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import type pg from "pg";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import {
   countAttempts, createAttempt, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
   resetFacts, type Attempt, type AttemptCard, type FactInput,
@@ -54,6 +56,13 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
 
   // extensions: /progress and /architecture serve progress.html and architecture.html.
   app.use(express.static(new URL("../public/", import.meta.url).pathname, { extensions: ["html"] }));
+
+  // The practice page runs the same session reducer the tests drive: session.ts with
+  // its types stripped (it has no imports), so there's no bundler and no second copy.
+  const sessionJs = stripTypeScriptTypes(readFileSync(new URL("session.ts", import.meta.resolve("@dimelo/fold")), "utf8"));
+  app.get("/js/session.js", (_req, res) => {
+    res.type("text/javascript").set("Cache-Control", "no-cache").send(sessionJs);
+  });
 
   app.get("/healthz", async (_req, res) => {
     await pool.query("SELECT 1");

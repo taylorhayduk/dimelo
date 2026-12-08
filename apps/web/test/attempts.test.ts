@@ -34,8 +34,20 @@ describe("GET /", () => {
     await request(app).get("/").set("x-test-user", userId).expect(302).expect("Location", "/progress");
   });
 
-  it("serves the login, welcome and dev pages", async () => {
-    for (const path of ["/login", "/welcome", "/dev"]) await request(appWith().app).get(path).expect(200).expect("Content-Type", /html/);
+  it("serves the login, welcome, practice and dev pages", async () => {
+    for (const path of ["/login", "/welcome", "/practice", "/dev"]) await request(appWith().app).get(path).expect(200).expect("Content-Type", /html/);
+  });
+});
+
+describe("GET /js/session.js", () => {
+  it("serves the session reducer from packages/fold, types stripped, as a browser module", async () => {
+    const res = await request(appWith().app).get("/js/session.js").expect(200).expect("Content-Type", /javascript/);
+    expect(res.text).not.toMatch(/^export interface/m);
+    const mod = await import(`data:text/javascript;base64,${Buffer.from(res.text).toString("base64")}`);
+    let s = mod.startSession([{ itemId: "a", kind: "probe" }, { itemId: "b", kind: "learn" }]);
+    s = mod.reduce(s, { type: "skipped", seq: 0 });
+    expect(mod.current(s)).toMatchObject({ itemId: "b" });
+    expect(s.notices).toHaveLength(1);
   });
 });
 
