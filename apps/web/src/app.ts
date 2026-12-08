@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type RequestHandler, type Res
 import type pg from "pg";
 import { randomUUID } from "node:crypto";
 import { listFacts, resetFacts, type FactInput } from "@dimelo/db";
-import { corpora, corpusOf, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
+import { corpora, corpusOf, DEFAULT_CORPUS, LEVELS, validateFact, type Level } from "@dimelo/corpus";
 import { WorkflowsUnreachableError, type startTask as StartTask } from "./workflows.js";
 
 export type SessionUser = { id: string; email?: string; name?: string };
@@ -48,9 +48,24 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
   });
 
   // The corpus is versioned JSON loaded in code, not a table.
-  app.get("/api/vocab", (_req, res) => {
+  // The corpus is thousands of items, so this pages: ?level=A1&limit=100&offset=0.
+  app.get("/api/vocab", (req, res) => {
     const { manifest, vocab } = corpora[DEFAULT_CORPUS];
-    res.json({ corpus: manifest.id, version: manifest.version, items: vocab });
+    const level = req.query.level;
+    if (level !== undefined && !LEVELS.includes(level as Level)) {
+      return void res.status(400).json({ error: `level must be one of ${LEVELS.join(", ")}` });
+    }
+    const limit = Math.min(Math.max(Number(req.query.limit ?? 100) || 100, 1), 500);
+    const offset = Math.max(Number(req.query.offset ?? 0) || 0, 0);
+    const matching = level ? vocab.filter((i) => i.level === level) : vocab;
+    res.json({
+      corpus: manifest.id,
+      version: manifest.version,
+      total: matching.length,
+      limit,
+      offset,
+      items: matching.slice(offset, offset + limit),
+    });
   });
 
   // Record a correct/incorrect use of a word. The web service doesn't write the ledger

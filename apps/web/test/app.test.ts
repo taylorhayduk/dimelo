@@ -38,9 +38,22 @@ describe("public routes", () => {
   it("GET /api/vocab serves the in-code corpus by priority", async () => {
     const res = await request(appWith().app).get("/api/vocab").expect(200);
     expect(res.body).toMatchObject({ corpus: "es", version: corpusVersion });
-    expect(res.body.items.length).toBeGreaterThan(0);
+    expect(res.body).toMatchObject({ limit: 100, offset: 0 });
+    expect(res.body.items).toHaveLength(100);
+    expect(res.body.total).toBeGreaterThan(100);
     const priorities = res.body.items.map((r: { priority: number }) => r.priority);
     expect(priorities).toEqual([...priorities].sort((a, b) => b - a));
+  });
+
+  it("GET /api/vocab pages and filters by level", async () => {
+    const app = appWith().app;
+    const page1 = await request(app).get("/api/vocab?level=A1&limit=5").expect(200);
+    const page2 = await request(app).get("/api/vocab?level=A1&limit=5&offset=5").expect(200);
+    expect(page1.body.items).toHaveLength(5);
+    expect([...page1.body.items, ...page2.body.items].every((i: { level: string }) => i.level === "A1")).toBe(true);
+    expect(page2.body.items[0].id).not.toBe(page1.body.items[0].id);
+    expect(page1.body.total).toBe(page2.body.total);
+    await request(app).get("/api/vocab?level=Z9").expect(400);
   });
 });
 
