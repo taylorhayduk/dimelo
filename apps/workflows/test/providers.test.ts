@@ -178,7 +178,7 @@ describe("providersFromEnv", () => {
 
   it("AI_PROVIDER=gemini uses Gemini for both halves with one key", () => {
     const p = providersFromEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k" }, { guard });
-    expect([p.transcriber.name, p.grader.name]).toEqual(["gemini:gemini-2.5-flash-lite", "gemini:gemini-2.5-flash-lite"]);
+    expect([p.transcriber.name, p.grader.name]).toEqual(["gemini:gemini-3.5-flash-lite", "gemini:gemini-3.5-flash-lite"]);
     expect(p.audioGrader).toBeUndefined();
   });
 
@@ -189,7 +189,7 @@ describe("providersFromEnv", () => {
 
   it("custom mixes halves: Groq Whisper listens, Gemini grades", () => {
     const p = providersFromEnv({ AI_PROVIDER: "custom", TRANSCRIBE_PROVIDER: "groq", GRADE_PROVIDER: "gemini", GROQ_API_KEY: "g", GEMINI_API_KEY: "k" }, { guard });
-    expect([p.transcriber.name, p.grader.name]).toEqual(["groq:whisper-large-v3-turbo", "gemini:gemini-2.5-flash-lite"]);
+    expect([p.transcriber.name, p.grader.name]).toEqual(["groq:whisper-large-v3-turbo", "gemini:gemini-3.5-flash-lite"]);
   });
 
   it("names the missing env var", () => {

@@ -22,7 +22,8 @@ export const TRANSCRIBE_PROVIDERS = ["gemini", "openai", "groq"] as const;
 export const GRADE_PROVIDERS = ["gemini", "openai", "groq"] as const;
 
 const DEFAULT_MODELS = {
-  gemini: "gemini-2.5-flash-lite",
+  // gemini-2.5-flash-lite is closed to new API keys (HTTP 404 since late 2026).
+  gemini: "gemini-3.5-flash-lite",
   transcribe: { openai: "gpt-transcribe", groq: "whisper-large-v3-turbo" } as Record<string, string>,
   grade: { openai: "gpt-5-nano" } as Record<string, string>,
 };

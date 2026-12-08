@@ -165,7 +165,7 @@ describe("real providers through the three steps (recorded replies, no network)"
     expect(heard).toBeUndefined();
     expect(bodies[0]).not.toContain("tuviera");
     const grade = await gradeAttempt(pool, ai, a.id, transcript, heard);
-    expect(grade.grader).toBe("gemini:gemini-2.5-flash-lite");
+    expect(grade.grader).toBe("gemini:gemini-3.5-flash-lite");
     expect((await recordGrade(pool, a.id, grade)).recorded).toBe(true);
 
     const subj = (await listFacts(pool, userId)).find((f) => f.itemId === "es:gram:imperfect-subjunctive-form")!;
@@ -185,7 +185,7 @@ describe("real providers through the three steps (recorded replies, no network)"
     const { transcript, grade: heard } = await transcribeAttempt(pool, ai, a.id);
     const grade = await gradeAttempt(pool, ai, a.id, transcript, heard);
     expect(calls).toBe(1);
-    expect(grade.grader).toBe("gemini-audio:gemini-2.5-flash-lite");
+    expect(grade.grader).toBe("gemini-audio:gemini-3.5-flash-lite");
     expect((await getAttempt(pool, a.id))!.transcript).toBe("si tenía más tiempo me quedaría aquí un año entero");
   });
 

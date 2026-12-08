@@ -343,3 +343,7 @@ Words test one vocab item each. Phrases and sentences test vocab plus grammar, s
 One thing to watch: someone who stops early has only a word and a phrase at their top level, so a single slip can drop them a level. That's fine for a first estimate, because every later answer folds into the same facts.
 
 <Screenshot name="placement-ramp" caption="The placement starts with a single word" />
+
+### Follow-up: the first live run, and a model that wasn't there
+
+Taylor's first placement with a real key graded nothing. Every `gradeAnswerLocal` run failed at the transcribe step with `Gemini: HTTP 404: This model models/gemini-2.5-flash-lite is no longer available to new users`. The research had picked the cheapest Flash-Lite from Google's pricing page, which still lists it; the API refuses it to keys created after the cutoff. The default is now `gemini-3.5-flash-lite`, the model the error names. The adapter's error message carried Google's text straight through to the attempt and the workflow log, which made this a one-line diagnosis.

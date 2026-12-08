@@ -16,6 +16,8 @@ export type Price = {
 
 export const PRICES: Record<string, Price> = {
   "gemini-2.5-flash-lite": { inputPerM: 0.1, audioInputPerM: 0.3, outputPerM: 0.4 },
+  // 3.5 Flash-Lite: $0.30 in / $2.50 out (openrouter.ai listing); audio rate not published, priced high.
+  "gemini-3.5-flash-lite": { inputPerM: 0.3, audioInputPerM: 1.0, outputPerM: 2.5 },
   "gemini-3.1-flash-lite": { inputPerM: 0.25, audioInputPerM: 0.5, outputPerM: 1.5 },
   "gemini-2.5-flash": { inputPerM: 0.3, audioInputPerM: 1.0, outputPerM: 2.5 },
   "gemini-3-flash-preview": { inputPerM: 0.5, audioInputPerM: 1.0, outputPerM: 3.0 },

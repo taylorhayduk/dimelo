@@ -79,7 +79,7 @@ Every option is under a dime a day for one learner. Price is not the deciding fa
 ## Recommendation
 
 1. **Default stays `AI_PROVIDER=fake`.** A fresh fork deploys and runs with no keys.
-2. **First real setup: `AI_PROVIDER=gemini` with one `GEMINI_API_KEY`.** Two calls per answer: a blind verbatim transcription (audio in, no answer key), then a text grade with JSON Schema output. One key, a free tier for trying it, and the cheapest combination. Default model `gemini-2.5-flash-lite`; set `GEMINI_MODEL=gemini-3.1-flash-lite` for a stronger listener.
+2. **First real setup: `AI_PROVIDER=gemini` with one `GEMINI_API_KEY`.** Two calls per answer: a blind verbatim transcription (audio in, no answer key), then a text grade with JSON Schema output. One key, a free tier for trying it, and the cheapest combination. Default model `gemini-3.5-flash-lite`. (`gemini-2.5-flash-lite` is cheaper but Google no longer serves it to new API keys: the first live run got HTTP 404 on every answer.)
 3. **Swap halves by env var.** `TRANSCRIBE_PROVIDER=groq|openai|gemini` and `GRADE_PROVIDER=gemini|openai|groq` mix and match, so the fixture test can compare Groq Whisper, `gpt-transcribe` and Gemini as listeners against the same grader.
 4. **`AI_PROVIDER=gemini-audio`** runs the one-call path for comparison.
 5. **Guards on every call**, whichever provider: a per-call output-token cap, a clip-size cap, and a daily spend budget kept in Postgres (`ai_usage`). Over budget, grading fails fast with a clear message instead of spending.
@@ -94,7 +94,7 @@ Not wired up yet: Deepgram (own API shape; worth adding if the fixture test show
 | `TRANSCRIBE_PROVIDER` | from `AI_PROVIDER` | `gemini`, `openai`, `groq` |
 | `GRADE_PROVIDER` | from `AI_PROVIDER` | `gemini`, `openai`, `groq` |
 | `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | — | Only the ones your choice needs |
-| `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Listener and grader model for Gemini |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Listener and grader model for Gemini |
 | `TRANSCRIBE_MODEL` | `gpt-transcribe` (OpenAI), `whisper-large-v3-turbo` (Groq) | |
 | `GRADE_MODEL` | `gpt-5-nano` (OpenAI); required for Groq | |
 | `AI_MAX_OUTPUT_TOKENS` | `1200` | Hard cap per model call |
