@@ -55,7 +55,7 @@ Prompt ≈ 900 tokens (rules, the card, the transcript), output ≈ 250 tokens o
 | --- | --- | --- | --- |
 | [Gemini 2.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/pricing) | $0.10 / $0.40 | ≈ $0.0002 | JSON Schema; free tier |
 | [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) | ≈ $0.25 / $1.50 (+ thinking) | ≈ $0.0006 | JSON Schema; free tier |
-| Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 / $0.50 (+ thinking at low effort) | ≈ $0.0004 | `output_config.format` JSON Schema |
+| Claude Haiku 5.5 (`claude-haiku-5-5`) | $0.10 / $0.50 (+ thinking at low effort) | ≈ $0.0004 | `output_config.format` JSON Schema. Not wired up: it needs the Anthropic SDK, and Gemini covers this role with no extra dependency. |
 | OpenAI-compatible chat (OpenAI, Groq) | varies by model | — | `response_format: json_schema` |
 
 ### Audio in, facts out (one call)
@@ -68,11 +68,11 @@ Prompt ≈ 900 tokens (rules, the card, the transcript), output ≈ 250 tokens o
 
 ## What it costs Dímelo
 
-| Usage | Blind pipeline, Gemini for both | Groq Whisper + Claude Haiku | Audio-direct Gemini |
+| Usage | Blind pipeline, Gemini for both | Groq Whisper + Gemini grader | Audio-direct Gemini |
 | --- | --- | --- | --- |
-| One answer | ≈ $0.0004–0.001 | ≈ $0.0005 | ≈ $0.0003–0.001 |
+| One answer | ≈ $0.0004–0.001 | ≈ $0.0003 | ≈ $0.0003–0.001 |
 | Placement (25 answers) | ≈ $0.01–0.03 | ≈ $0.01 | ≈ $0.01–0.03 |
-| A heavy practice day (100 answers) | ≈ $0.04–0.10 | ≈ $0.05 | ≈ $0.03–0.10 |
+| A heavy practice day (100 answers) | ≈ $0.04–0.10 | ≈ $0.03 | ≈ $0.03–0.10 |
 
 Every option is under a dime a day for one learner. Price is not the deciding factor; faithfulness is.
 
@@ -80,7 +80,7 @@ Every option is under a dime a day for one learner. Price is not the deciding fa
 
 1. **Default stays `AI_PROVIDER=fake`.** A fresh fork deploys and runs with no keys.
 2. **First real setup: `AI_PROVIDER=gemini` with one `GEMINI_API_KEY`.** Two calls per answer: a blind verbatim transcription (audio in, no answer key), then a text grade with JSON Schema output. One key, a free tier for trying it, and the cheapest combination. Default model `gemini-2.5-flash-lite`; set `GEMINI_MODEL=gemini-3.1-flash-lite` for a stronger listener.
-3. **Swap halves by env var.** `TRANSCRIBE_PROVIDER=groq|openai|gemini` and `GRADE_PROVIDER=gemini|anthropic|openai` mix and match, so the fixture test can compare Groq Whisper, `gpt-transcribe` and Gemini as listeners against the same grader.
+3. **Swap halves by env var.** `TRANSCRIBE_PROVIDER=groq|openai|gemini` and `GRADE_PROVIDER=gemini|openai|groq` mix and match, so the fixture test can compare Groq Whisper, `gpt-transcribe` and Gemini as listeners against the same grader.
 4. **`AI_PROVIDER=gemini-audio`** runs the one-call path for comparison.
 5. **Guards on every call**, whichever provider: a per-call output-token cap, a clip-size cap, and a daily spend budget kept in Postgres (`ai_usage`). Over budget, grading fails fast with a clear message instead of spending.
 
@@ -92,11 +92,11 @@ Not wired up yet: Deepgram (own API shape; worth adding if the fixture test show
 | --- | --- | --- |
 | `AI_PROVIDER` | `fake` | `fake`, `gemini`, `gemini-audio`, or `custom` (use the two below) |
 | `TRANSCRIBE_PROVIDER` | from `AI_PROVIDER` | `gemini`, `openai`, `groq` |
-| `GRADE_PROVIDER` | from `AI_PROVIDER` | `gemini`, `anthropic`, `openai` |
-| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY` | — | Only the ones your choice needs |
+| `GRADE_PROVIDER` | from `AI_PROVIDER` | `gemini`, `openai`, `groq` |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | — | Only the ones your choice needs |
 | `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Listener and grader model for Gemini |
 | `TRANSCRIBE_MODEL` | `gpt-transcribe` (OpenAI), `whisper-large-v3-turbo` (Groq) | |
-| `GRADE_MODEL` | `claude-haiku-5-5` (Anthropic), `gpt-5-nano` (OpenAI) | |
+| `GRADE_MODEL` | `gpt-5-nano` (OpenAI); required for Groq | |
 | `AI_MAX_OUTPUT_TOKENS` | `1200` | Hard cap per model call |
 | `AI_MAX_AUDIO_BYTES` | `1000000` | Clips above this are refused before any call (≈ 30 s of browser audio) |
 | `AI_DAILY_BUDGET_USD` | `1` | Total spend per UTC day across all users; `0` turns real grading off |

@@ -19,7 +19,6 @@ export const PRICES: Record<string, Price> = {
   "gemini-3.1-flash-lite": { inputPerM: 0.25, audioInputPerM: 0.5, outputPerM: 1.5 },
   "gemini-2.5-flash": { inputPerM: 0.3, audioInputPerM: 1.0, outputPerM: 2.5 },
   "gemini-3-flash-preview": { inputPerM: 0.5, audioInputPerM: 1.0, outputPerM: 3.0 },
-  "claude-haiku-5-5": { inputPerM: 0.1, outputPerM: 0.5 },
   "gpt-5-nano": { inputPerM: 0.05, outputPerM: 0.4 },
   "gpt-transcribe": { perMinute: 0.0045 },
   "whisper-large-v3-turbo": { perMinute: 0.04 / 60, minSeconds: 10 },

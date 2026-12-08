@@ -18,7 +18,7 @@ afterAll(async () => {
 
 describe("costOf", () => {
   it("prices tokens per million and audio per minute, with billing minimums", () => {
-    expect(costOf({ purpose: "grade", provider: "anthropic", model: "claude-haiku-5-5", inputTokens: 1_000_000, outputTokens: 1_000_000 })).toBeCloseTo(0.6);
+    expect(costOf({ purpose: "grade", provider: "gemini", model: "gemini-2.5-flash", inputTokens: 1_000_000, outputTokens: 1_000_000 })).toBeCloseTo(2.8);
     // Groq bills at least 10 s: a 4 s clip costs the same as 10 s.
     const g = (s: number) => costOf({ purpose: "transcribe", provider: "groq", model: "whisper-large-v3-turbo", audioSeconds: s });
     expect(g(4)).toBeCloseTo(g(10));
@@ -34,10 +34,10 @@ describe("costOf", () => {
 
 describe("pgSpendGuard", () => {
   it("lets calls through until today's total reaches the budget, then stops them", async () => {
-    const guard = pgSpendGuard(pool, 0.01);
+    const guard = pgSpendGuard(pool, 0.05);
     await guard.check();
-    // $0.006 each: two calls pass the budget.
-    const call = { purpose: "grade" as const, provider: "anthropic", model: "claude-haiku-5-5", inputTokens: 10_000, outputTokens: 10_000 };
+    // $0.028 each: two calls pass the budget.
+    const call = { purpose: "grade" as const, provider: "gemini", model: "gemini-2.5-flash", inputTokens: 10_000, outputTokens: 10_000 };
     await guard.record(call);
     await guard.check();
     await guard.record(call);
@@ -47,7 +47,7 @@ describe("pgSpendGuard", () => {
 
   it("ignores yesterday's spend", async () => {
     await pool.query("UPDATE ai_usage SET created_at = now() - interval '1 day'");
-    await pgSpendGuard(pool, 0.01).check();
+    await pgSpendGuard(pool, 0.05).check();
   });
 
   it("is off entirely at a budget of 0", async () => {

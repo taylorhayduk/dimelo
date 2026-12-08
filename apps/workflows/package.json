@@ -10,7 +10,6 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0",
     "@dimelo/corpus": "^0.1.0",
     "@dimelo/db": "^0.1.0",
     "@dimelo/fold": "^0.1.0",

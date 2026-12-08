@@ -7,7 +7,6 @@
 //   AI_PROVIDER=gemini        Gemini transcribes blind, then Gemini grades (one key)
 //   AI_PROVIDER=gemini-audio  one Gemini call per spoken answer: audio in, grade out
 //   AI_PROVIDER=custom        TRANSCRIBE_PROVIDER + GRADE_PROVIDER, mixed freely
-import { anthropicGrader } from "./anthropic.js";
 import { fakeProviders } from "./fake.js";
 import { geminiAudioGrader, geminiGrader, geminiTranscriber, type GeminiConfig } from "./gemini.js";
 import type { Fetch } from "./http.js";
@@ -20,12 +19,12 @@ export { fakeGrader, fakeProviders, fakeTranscriber } from "./fake.js";
 export { budgetFromEnv, memorySpendGuard, pgSpendGuard, type SpendGuard } from "./spend.js";
 
 export const TRANSCRIBE_PROVIDERS = ["gemini", "openai", "groq"] as const;
-export const GRADE_PROVIDERS = ["gemini", "anthropic", "openai", "groq"] as const;
+export const GRADE_PROVIDERS = ["gemini", "openai", "groq"] as const;
 
 const DEFAULT_MODELS = {
   gemini: "gemini-2.5-flash-lite",
   transcribe: { openai: "gpt-transcribe", groq: "whisper-large-v3-turbo" } as Record<string, string>,
-  grade: { anthropic: "claude-haiku-5-5", openai: "gpt-5-nano" } as Record<string, string>,
+  grade: { openai: "gpt-5-nano" } as Record<string, string>,
 };
 
 /** A setting is wrong or missing. The message says which env var to fix. */
@@ -79,9 +78,7 @@ export function providersFromEnv(env: NodeJS.ProcessEnv = process.env, deps: Pro
 
   let grader: Grader;
   if (g === "gemini") grader = geminiGrader(gemini());
-  else if (g === "anthropic") {
-    grader = anthropicGrader({ apiKey: key("ANTHROPIC_API_KEY", "GRADE_PROVIDER=anthropic"), model: env.GRADE_MODEL?.trim() || DEFAULT_MODELS.grade.anthropic, guard, limits });
-  } else {
+  else {
     const model = env.GRADE_MODEL?.trim() || DEFAULT_MODELS.grade[g];
     if (!model) throw new ProviderConfigError(`GRADE_PROVIDER=${g} needs GRADE_MODEL (a model that supports JSON schema output).`);
     grader = openaiGrader(openaiLike(g as "openai" | "groq", model));

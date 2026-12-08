@@ -7,7 +7,6 @@ import type { AttemptCard } from "@dimelo/db";
 import { providersFromEnv, ProviderConfigError } from "../src/providers/index.js";
 import { geminiAudioGrader, geminiGrader, geminiTranscriber } from "../src/providers/gemini.js";
 import { GROQ_BASE, openaiGrader, openaiTranscriber } from "../src/providers/openai.js";
-import { anthropicGrader } from "../src/providers/anthropic.js";
 import { ProviderError } from "../src/providers/http.js";
 import { GraderOutputError } from "../src/providers/prompt.js";
 import { BudgetExceededError, ClipTooLongError, limitsFromEnv, memorySpendGuard } from "../src/providers/spend.js";
@@ -145,24 +144,6 @@ describe("OpenAI-compatible (Groq, OpenAI)", () => {
   });
 });
 
-describe("Anthropic", () => {
-  it("asks Claude for schema-shaped output at low effort and records usage", async () => {
-    let sentParams: any;
-    const client = { messages: { create: async (p: unknown) => { sentParams = p; return { stop_reason: "end_turn", content: [{ type: "text", text: gradeJson() }], usage: { input_tokens: 980, output_tokens: 300 } }; } } };
-    const guard = memorySpendGuard(1);
-    const g = await anthropicGrader({ apiKey: "k", model: "claude-haiku-5-5", guard, limits, client: client as any }).grade({ transcript: "si tenía más tiempo", card });
-    expect(g.checks).toHaveLength(card.items.length);
-    expect(sentParams).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 1200, output_config: { effort: "low", format: { type: "json_schema" } } });
-    expect(guard.log[0]).toMatchObject({ provider: "anthropic", inputTokens: 980, outputTokens: 300 });
-  });
-
-  it("treats a refusal as a grader error", async () => {
-    const client = { messages: { create: async () => ({ stop_reason: "refusal", content: [], usage: { input_tokens: 1, output_tokens: 0 } }) } };
-    await expect(anthropicGrader({ apiKey: "k", model: "claude-haiku-5-5", guard: memorySpendGuard(1), limits, client: client as any }).grade({ transcript: "x", card }))
-      .rejects.toThrow(/declined/);
-  });
-});
-
 describe("guards", () => {
   it("makes no call once the day's budget is spent", async () => {
     const { fetch, sent } = recorder(geminiReply("hola"));
@@ -206,9 +187,9 @@ describe("providersFromEnv", () => {
     expect(p.audioGrader?.name).toBe("gemini-audio:gemini-3.1-flash-lite");
   });
 
-  it("custom mixes halves: Groq Whisper listens, Claude grades", () => {
-    const p = providersFromEnv({ AI_PROVIDER: "custom", TRANSCRIBE_PROVIDER: "groq", GRADE_PROVIDER: "anthropic", GROQ_API_KEY: "g", ANTHROPIC_API_KEY: "a" }, { guard });
-    expect([p.transcriber.name, p.grader.name]).toEqual(["groq:whisper-large-v3-turbo", "anthropic:claude-haiku-5-5"]);
+  it("custom mixes halves: Groq Whisper listens, Gemini grades", () => {
+    const p = providersFromEnv({ AI_PROVIDER: "custom", TRANSCRIBE_PROVIDER: "groq", GRADE_PROVIDER: "gemini", GROQ_API_KEY: "g", GEMINI_API_KEY: "k" }, { guard });
+    expect([p.transcriber.name, p.grader.name]).toEqual(["groq:whisper-large-v3-turbo", "gemini:gemini-2.5-flash-lite"]);
   });
 
   it("names the missing env var", () => {

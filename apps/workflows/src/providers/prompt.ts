@@ -60,7 +60,7 @@ export function gradeRequest(card: AttemptCard, transcript: string): string {
   return JSON.stringify({ card: { english: card.prompt, oneCorrectAnswer: card.reference ?? null, items }, transcript }, null, 2);
 }
 
-/** Model-facing schema for one check. Every field required: strict modes (OpenAI, Anthropic) need that. */
+/** Model-facing schema for one check. Every field required: strict modes (OpenAI, Groq) need that. */
 function checkSchema(card: AttemptCard) {
   return {
     type: "object",

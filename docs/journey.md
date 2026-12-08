@@ -328,7 +328,7 @@ Speech recognizers and audio LLMs lean toward fluent text. Fillers are easy to k
 1. **Transcribe blind.** The transcriber gets the audio and a "write exactly what you hear, mistakes included" instruction, never the card. A test fails if the answer key ever leaks into that request.
 2. **Grade from text.** A cheap model compares the transcript with the card and returns facts as strict JSON: one check per card item, with `slot`, `expected`, `produced`, UD `features`, `confusedWith` and `confidence` for the AI-ready ledger. A reply that skips an item is refused (a missing fact is not a correct fact); bad tags or ids are dropped.
 
-`AI_PROVIDER=gemini` does both halves with one key. `gemini-audio` does it in one call, for comparison. `custom` mixes halves: Groq Whisper or OpenAI `gpt-transcribe` to listen, Claude Haiku or OpenAI to grade. The fake provider stays the default, so a fresh fork still deploys with no keys.
+`AI_PROVIDER=gemini` does both halves with one key. `gemini-audio` does it in one call, for comparison. `custom` mixes halves: Groq Whisper or OpenAI `gpt-transcribe` to listen, Gemini or an OpenAI-compatible model to grade. (A Claude grader was written and then dropped: it needed the Anthropic SDK, and the template is better with no extra dependency while Gemini does the job.) The fake provider stays the default, so a fresh fork still deploys with no keys.
 
 **Guards.** Every paid call checks the day's spend in a new `ai_usage` table before it runs and records its cost after; past `AI_DAILY_BUDGET_USD` (default $1) grading fails with a message saying so. Output tokens and clip size are capped per call. Unknown models are priced high on purpose, so the guard errs toward stopping.
 
