@@ -2,24 +2,10 @@
 // with a corpus.json manifest (kinds, skills, error categories) and item files.
 // The facts table stores ids and skills as text, and this module validates them.
 import { createRequire } from "node:module";
-import type { VocabItem } from "./types.js";
+import type { CorpusManifest, VocabItem } from "./types.js";
 
-export type { VocabItem, PartOfSpeech } from "./types.js";
-
-/** data/<corpus>/corpus.json */
-export interface CorpusManifest {
-  id: string;
-  version: number;
-  title: string;
-  /** BCP 47 code of the language being learned, and of the prompts. */
-  language: string;
-  promptLanguage: string;
-  kinds: string[];
-  skills: string[];
-  /** Error tags look like <corpus>:<category>:<detail>, e.g. es:gender:adj-agreement. */
-  errorCategories: string[];
-  files: Record<string, string>;
-}
+export type { CorpusManifest, Level, PartOfSpeech, VocabItem } from "./types.js";
+export { LEVELS } from "./types.js";
 
 export interface Corpus {
   manifest: CorpusManifest;

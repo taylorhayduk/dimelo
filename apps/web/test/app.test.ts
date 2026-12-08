@@ -4,6 +4,7 @@ import request from "supertest";
 import type pg from "pg";
 import { appendFacts, createPool } from "@dimelo/db";
 import { anyVocabItemId, createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
+import { corpusVersion } from "@dimelo/corpus";
 import { createApp } from "../src/app.js";
 import { WorkflowsUnreachableError } from "../src/workflows.js";
 import { headerAuth, recordingStartTask } from "./helpers.js";
@@ -36,7 +37,7 @@ describe("public routes", () => {
 
   it("GET /api/vocab serves the in-code corpus by priority", async () => {
     const res = await request(appWith().app).get("/api/vocab").expect(200);
-    expect(res.body).toMatchObject({ corpus: "es", version: 1 });
+    expect(res.body).toMatchObject({ corpus: "es", version: corpusVersion });
     expect(res.body.items.length).toBeGreaterThan(0);
     const priorities = res.body.items.map((r: { priority: number }) => r.priority);
     expect(priorities).toEqual([...priorities].sort((a, b) => b - a));
@@ -89,7 +90,7 @@ describe("signed-in routes", () => {
         name: "recordFacts",
         args: [[{
           userId, attemptId: res.body.attemptId, itemId, skill: "recall", correct: true, errorTags: [],
-          corpusVersion: 1, source: "typed", grader: "manual", answer: "la casa", prompt: "the house",
+          corpusVersion, source: "typed", grader: "manual", answer: "la casa", prompt: "the house",
         }]],
       },
     ]);

@@ -1,11 +1,36 @@
 {
   "id": "es",
-  "version": 1,
+  "version": 2,
   "title": "Spanish for English speakers",
   "language": "es",
   "promptLanguage": "en",
   "kinds": ["vocab", "gram"],
   "skills": ["recall", "form", "agreement", "choice", "pronunciation"],
   "errorCategories": ["gender", "number", "tense", "aspect", "mood", "person", "lexical", "word-order", "spelling"],
-  "files": { "vocab": "vocab.v1.json" }
+  "files": {
+    "vocab": "vocab.v2.json"
+  },
+  "levels": ["A1", "A2", "B1", "B2", "C1"],
+  "build": {
+    "vocab": {
+      "adapter": "doozan",
+      "sources": {
+        "frequency": {
+          "url": "https://raw.githubusercontent.com/doozan/spanish_data/d23e4048b98f58fa75da92aa44295af418c31cd6/frequency.csv",
+          "sha256": "074fce79bac9243fd0458a31ccc9c6fcb639e7261d69c46ebe8bea84886281a4",
+          "license": "CC BY-SA 4.0 (OpenSubtitles 2018 counts via hermitdave/FrequencyWords)"
+        },
+        "dictionary": {
+          "url": "https://raw.githubusercontent.com/doozan/spanish_data/d23e4048b98f58fa75da92aa44295af418c31cd6/es-en.data",
+          "sha256": "3ed3e38fc545ee0d0d2492e1c2e6fa971c60f1964defd33fcc24bb5bbecb94af",
+          "license": "CC BY-SA 4.0 (English Wiktionary)"
+        }
+      },
+      "levels": { "A1": 750, "A2": 1500, "B1": 3000, "B2": 5000, "C1": 8000 },
+      "allowedPos": ["noun", "verb", "adjective", "adverb", "pronoun", "determiner", "article", "numeral", "preposition", "conjunction", "interjection"],
+      "maxForms": 8,
+      "minFormShare": 0.01,
+      "skipFlags": ["NOUSAGE"]
+    }
+  }
 }

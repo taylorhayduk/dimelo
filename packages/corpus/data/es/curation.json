@@ -1,21 +1,49 @@
 {
   "exclude": {
-    "mi/n": "The subtitle counts are the possessive 'my' (a determiner); the noun is the Greek letter mu."
+    "mi/noun": "The subtitle counts are the possessive 'my' (a determiner); the noun is the Greek letter mu.",
+    "de/noun": "The letter d; the preposition is what learners need.",
+    "u/noun": "The letter u; the conjunction is what learners need.",
+    "man/noun": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "lord/noun": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "green/noun": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "go/noun": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "baby/noun": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "house/noun": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "OK/adjective": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "OK/interjection": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "wow/interjection": "English word used in Spanish subtitles (or slang); not Spanish vocab worth drilling.",
+    "puto/noun": "Vulgar slur; Wiktionary's tags didn't catch it.",
+    "re/noun": "The musical note; the subtitle counts are mostly the prefix or noise.",
+    "ca/noun": "Colloquial clipping of casa; casa is already in the corpus.",
+    "tuya/noun": "Subtitle counts are the possessive tuyo/tuya; the noun is a tree (thuja)."
   },
   "glossOverrides": {
-    "ser/v": {
+    "el/article": {
+      "en": [
+        "the (masculine)"
+      ],
+      "reason": "Wiktionary's first sense is a grammar description, not a prompt."
+    },
+    "de/preposition": {
+      "en": [
+        "of",
+        "from"
+      ],
+      "reason": "Second gloss \"'s\" is not a usable prompt."
+    },
+    "ser/verb": {
       "en": [
         "to be (identity, traits)"
       ],
       "reason": "Both ser and estar gloss as 'to be'; the card needs the distinction."
     },
-    "estar/v": {
+    "estar/verb": {
       "en": [
         "to be (state, location)"
       ],
       "reason": "Both ser and estar gloss as 'to be'; the card needs the distinction."
     },
-    "haber/v": {
+    "haber/verb": {
       "en": [
         "there is",
         "there are",
@@ -23,7 +51,7 @@
       ],
       "reason": "Learners meet haber as hay and as the auxiliary, not as 'to have' (that is tener)."
     },
-    "deber/v": {
+    "deber/verb": {
       "en": [
         "must",
         "should",
@@ -31,7 +59,7 @@
       ],
       "reason": "Wiktionary's first sense is 'to owe'; in speech it is mostly 'must/should'."
     },
-    "ya/adv": {
+    "ya/adverb": {
       "en": [
         "already",
         "now",
@@ -39,14 +67,14 @@
       ],
       "reason": "First sense 'yet' hides the everyday meaning 'already'."
     },
-    "encontrar/v": {
+    "encontrar/verb": {
       "en": [
         "to find",
         "to meet"
       ],
       "reason": "First sense 'to meet' hides the everyday meaning 'to find'."
     },
-    "llevar/v": {
+    "llevar/verb": {
       "en": [
         "to carry",
         "to take",
@@ -54,14 +82,14 @@
       ],
       "reason": "First sense 'to take somewhere' is too narrow."
     },
-    "llamar/v": {
+    "llamar/verb": {
       "en": [
         "to call",
         "to summon"
       ],
       "reason": "Put the everyday meaning first."
     },
-    "quedar/v": {
+    "quedar/verb": {
       "en": [
         "to stay",
         "to remain",
@@ -69,14 +97,14 @@
       ],
       "reason": "First sense 'to be' collides with ser and estar."
     },
-    "gustar/v": {
+    "gustar/verb": {
       "en": [
         "to like",
         "to please"
       ],
       "reason": "Wiktionary's first sense is a usage note, not a gloss."
     },
-    "esperar/v": {
+    "esperar/verb": {
       "en": [
         "to wait",
         "to hope",
@@ -84,7 +112,7 @@
       ],
       "reason": "Put the most common sense first."
     },
-    "tratar/v": {
+    "tratar/verb": {
       "en": [
         "to try (tratar de)",
         "to treat",
@@ -92,7 +120,7 @@
       ],
       "reason": "In speech tratar is mostly 'tratar de', to try."
     },
-    "pedir/v": {
+    "pedir/verb": {
       "en": [
         "to ask for",
         "to order",
@@ -100,19 +128,19 @@
       ],
       "reason": "First sense 'to ask for something' reads poorly as a prompt."
     },
-    "hoy/adv": {
+    "hoy/adverb": {
       "en": [
         "today"
       ],
       "reason": "'tonight' is a regional sense."
     },
-    "mañana/n": {
+    "mañana/noun": {
       "en": [
         "morning"
       ],
       "reason": "Strip the article from 'the morning'; 'tomorrow' is the adverb."
     },
-    "cuenta/n": {
+    "cuenta/noun": {
       "en": [
         "bill",
         "account",
@@ -120,7 +148,7 @@
       ],
       "reason": "First sense 'count/tally' is not the everyday meaning."
     },
-    "seguro/adj": {
+    "seguro/adjective": {
       "en": [
         "sure",
         "safe",
@@ -128,15 +156,22 @@
       ],
       "reason": "In speech seguro is mostly 'sure'."
     },
-    "cierto/adj": {
+    "cierto/adjective": {
       "en": [
         "certain",
         "true"
       ],
       "reason": "Put the closer English cognate first."
+    },
+    "embargo/noun": {
+      "en": [
+        "however (sin embargo)",
+        "embargo"
+      ],
+      "reason": "Almost every use is the fixed phrase sin embargo."
     }
   },
   "include": {
-    "bueno/adj": "Too common to leave out; the source flags it DUPLICATE because of the noun buena."
+    "bueno/adjective": "Too common to leave out; the source flags it DUPLICATE because of the noun buena."
   }
 }
