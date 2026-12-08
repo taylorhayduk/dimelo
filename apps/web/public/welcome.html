@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Find your level · Dímelo</title>
+  <link rel="stylesheet" href="/app.css" />
+  <style>
+    .card { width: min(100%, 560px); }
+    ol.how { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: how; }
+    ol.how li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; counter-increment: how; }
+    ol.how li::before { content: counter(how); width: 24px; height: 24px; border-radius: 50%; background: var(--soft); color: var(--ink); font: 600 13px/24px var(--font); text-align: center; }
+    ol.how b { font-weight: 600; }
+    fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+    legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+    .lvl { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; color: var(--ink); font-size: 14px; }
+    .lvl input { position: absolute; opacity: 0; pointer-events: none; }
+    .lvl b { font-size: 16px; }
+    .lvl:has(input:checked) { border-color: var(--brand); background: var(--soft); }
+    .lvl:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+    /* One sentence at a time: the English, Next, and the recording light. Nothing else. */
+    .stage { min-height: 100%; display: grid; grid-template-rows: 1fr auto; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
+    .stage[hidden], .page[hidden] { display: none; }
+    .say { align-self: center; justify-self: center; max-width: 22ch; text-align: center; font: 600 clamp(28px, 6vw, 44px)/1.2 var(--font); letter-spacing: -.01em; transition: opacity .18s ease; }
+    .say.out { opacity: 0; }
+    .controls { display: grid; gap: 14px; justify-items: center; }
+    .rec { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+    .rec i { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .25; transform: scale(.8); } }
+    @media (prefers-reduced-motion: reduce) { .rec i { animation: none; } .say { transition: none; } }
+    .next { min-width: 220px; padding: 14px 24px; font-size: 18px; border-radius: 99px; }
+    .typed { width: min(100%, 520px); font-size: 20px; text-align: center; }
+    .center { text-align: center; }
+  </style>
+</head>
+<body>
+<!-- 1. How it works, and a self-rating -->
+<main class="page" id="intro">
+  <section class="card">
+    <div class="brand">Dímelo</div>
+    <h1>Let's find your level</h1>
+    <ol class="how">
+      <li><span>You'll see <b>English sentences, one at a time</b>. Say each one in Spanish, out loud. Each one is a little harder than the last.</span></li>
+      <li><span><b>Don't wait for a verdict.</b> Tap Next and keep going. Every answer is graded in the background, and the results land on your progress page as they finish, not always in order.</span></li>
+      <li><span>Every word and grammar point you get right or wrong becomes a <b>fact in your ledger</b>. Dímelo picks what you practise from those facts, and always asks you to produce the Spanish yourself, which is what makes it stick.</span></li>
+    </ol>
+    <p class="muted small">Up to 25 sentences, about five minutes. Stop whenever you've reached your limit: that tells us something too.</p>
+    <fieldset id="levels"><legend>How's your Spanish right now?</legend></fieldset>
+    <p class="error" id="error" role="alert"></p>
+    <button class="primary" id="start" disabled>Start</button>
+  </section>
+</main>
+
+<!-- 2. The sentences -->
+<main class="stage" id="stage" hidden>
+  <p class="say" id="say" aria-live="polite"></p>
+  <div class="controls">
+    <span class="rec" id="rec"><i></i>Recording</span>
+    <input class="typed" id="typed" type="text" placeholder="Type it in Spanish" autocomplete="off" autocapitalize="off" spellcheck="false" lang="es" hidden />
+    <button class="primary next" id="next">Next</button>
+    <button class="link small" id="limit">I've reached my limit</button>
+  </div>
+</main>
+
+<!-- 3. Last uploads, then progress -->
+<main class="page" id="done" hidden>
+  <section class="card center">
+    <h1>¡Muy bien!</h1>
+    <p class="muted" id="doneText">Sending your last answers…</p>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const show = (id) => { for (const s of ["intro", "stage", "done"]) $(s).hidden = s !== id; };
+
+if (!(await fetch("/api/me")).ok) location.replace("/login");
+
+// --- 1. Levels ---------------------------------------------------------------
+const intro = await (await fetch("/api/placement?level=A1")).json();
+for (const { level, description } of intro.levels) {
+  $("levels").insertAdjacentHTML("beforeend",
+    `<label class="lvl"><input type="radio" name="level" value="${level}" /><b>${level}</b><span>${description}</span></label>`);
+}
+let level;
+$("levels").onchange = (e) => { level = e.target.value; $("start").disabled = false; };
+
+// --- 2. Recording: one MediaRecorder per sentence, so each Next closes one clip ---
+let stream = null, mimeType = "", recorder = null, clipStarted = 0;
+const uploads = new Set();
+
+async function openMic() {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return null;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+    return s;
+  } catch { return null; }
+}
+
+function startClip() {
+  const chunks = [];
+  const r = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  r.done = new Promise((res) => (r.onstop = () => res(new Blob(chunks, { type: r.mimeType || mimeType || "audio/webm" }))));
+  r.start();
+  recorder = r;
+  clipStarted = performance.now();
+}
+
+// Uploads run in the background: the next sentence is already on screen.
+function send(cardId, body, type) {
+  const url = type ? `/api/attempts?cardId=${encodeURIComponent(cardId)}` : "/api/attempts";
+  const init = type
+    ? { method: "POST", headers: { "content-type": type }, body }
+    : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardId, answer: body }) };
+  const attempt = (n) => fetch(url, init).then((r) => { if (!r.ok && r.status >= 500 && n > 0) return attempt(n - 1); return r; })
+    .catch(() => (n > 0 ? new Promise((res) => setTimeout(res, 800)).then(() => attempt(n - 1)) : null));
+  const p = attempt(2).finally(() => uploads.delete(p));
+  uploads.add(p);
+}
+
+// --- The run ------------------------------------------------------------------
+let sentences = [], i = 0;
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  $("error").textContent = "";
+  sentences = (await (await fetch(`/api/placement?level=${level}`)).json()).sentences;
+  stream = await openMic();
+  if (!stream) {
+    $("rec").hidden = true;
+    $("typed").hidden = false;
+  }
+  show("stage");
+  i = 0;
+  render(false);
+  if (stream) startClip(); else $("typed").focus();
+};
+
+function render(fade = true) {
+  const el = $("say");
+  const put = () => { el.textContent = sentences[i].en; el.classList.remove("out"); };
+  if (!fade) return put();
+  el.classList.add("out");
+  setTimeout(put, 180);
+}
+
+function next() {
+  const s = sentences[i];
+  if (stream) {
+    if (performance.now() - clipStarted < 400) return; // a double tap, not an answer
+    const r = recorder;
+    r.stop();
+    r.done.then((blob) => blob.size && send(s.id, blob, blob.type));
+  } else {
+    const answer = $("typed").value.trim();
+    if (!answer) return $("typed").focus();
+    send(s.id, answer);
+    $("typed").value = "";
+  }
+  i++;
+  if (i >= sentences.length) return finish();
+  render();
+  if (stream) startClip(); else $("typed").focus();
+}
+
+async function finish() {
+  if (recorder?.state === "recording") { recorder.ondataavailable = null; recorder.stop(); } // the unanswered sentence isn't sent
+  stream?.getTracks().forEach((t) => t.stop());
+  show("done");
+  await Promise.allSettled([...uploads]);
+  $("doneText").textContent = "Off to your progress page, where the grades are landing.";
+  setTimeout(() => location.replace("/progress?placement"), 700);
+}
+
+$("next").onclick = next;
+$("limit").onclick = finish;
+$("typed").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); next(); } };
+document.addEventListener("keydown", (e) => {
+  if ($("stage").hidden || !stream) return;
+  if (e.key === " " || e.key === "Enter") { e.preventDefault(); next(); }
+});
+</script>
+</body>
+</html>

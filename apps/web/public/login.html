@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · Dímelo</title>
+  <link rel="stylesheet" href="/app.css" />
+  <style>
+    form { display: grid; gap: 12px; }
+    .switch { text-align: center; }
+    [data-mode=signin] .only-signup { display: none; }
+  </style>
+</head>
+<body>
+<main class="page">
+  <section class="card" id="card" data-mode="signin">
+    <div class="brand">Dímelo <small>Say it in Spanish.</small></div>
+    <h1 id="title">Welcome back</h1>
+    <form id="form" novalidate>
+      <label class="only-signup">Name <input type="text" id="name" autocomplete="name" /></label>
+      <label>Email <input type="email" id="email" autocomplete="email" required /></label>
+      <label>Password <input type="password" id="password" autocomplete="current-password" minlength="8" required /></label>
+      <p class="error" id="error" role="alert"></p>
+      <button class="primary" id="submit" type="submit">Sign in</button>
+    </form>
+    <p class="switch small muted"><span id="switchText">New here?</span> <button class="link" id="switch" type="button">Create an account</button></p>
+  </section>
+</main>
+<script type="module">
+  // Better Auth's email + password endpoints, mounted at /api/auth/*. On success the
+  // session cookie is set and / decides where to go: the placement, or progress.
+  const $ = (id) => document.getElementById(id);
+  if ((await fetch("/api/me")).ok) location.replace("/");
+
+  let mode = location.hash === "#signup" ? "signup" : "signin";
+  const show = () => {
+    $("card").dataset.mode = mode;
+    const up = mode === "signup";
+    $("title").textContent = up ? "Create your account" : "Welcome back";
+    $("submit").textContent = up ? "Create account" : "Sign in";
+    $("switchText").textContent = up ? "Already have an account?" : "New here?";
+    $("switch").textContent = up ? "Sign in" : "Create an account";
+    $("password").autocomplete = up ? "new-password" : "current-password";
+    $("error").textContent = "";
+  };
+  show();
+  $("switch").onclick = () => { mode = mode === "signin" ? "signup" : "signin"; show(); };
+
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const email = $("email").value.trim(), password = $("password").value;
+    if (!email || password.length < 8) return void ($("error").textContent = "Enter your email and a password of at least 8 characters.");
+    $("submit").disabled = true;
+    const up = mode === "signup";
+    const body = up ? { email, password, name: $("name").value.trim() || email.split("@")[0] } : { email, password };
+    const r = await fetch(`/api/auth/${up ? "sign-up" : "sign-in"}/email`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).catch(() => null);
+    $("submit").disabled = false;
+    if (r?.ok) return void location.replace("/");
+    const err = await r?.json().catch(() => null);
+    $("error").textContent = err?.message ?? (up ? "Couldn't create that account." : "That email and password don't match.");
+  };
+</script>
+</body>
+</html>

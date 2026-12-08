@@ -130,6 +130,7 @@
   </header>
 
   <div class="banner" id="banner" hidden></div>
+  <section id="placement" aria-live="polite" hidden></section>
 
   <section class="panel" aria-labelledby="vTitle">
     <div class="head">
@@ -190,6 +191,7 @@
   <p class="note">Levels: new → seen → familiar → passive → active → solid → mastered. A right answer moves an item up one level, a miss drops it two, and a word you get right the first time goes straight to active. "Known" everywhere on this page means active or better.</p>
 </div>
 
+<script type="module" src="/placement-status.js"></script>
 <script type="module">
 const MASTERY = ["new", "seen", "familiar", "passive", "active", "solid", "mastered"];
 const $ = (id) => document.getElementById(id);
@@ -217,6 +219,8 @@ async function load() {
   $("corpusTitle").textContent = MAP.title;
   render();
 }
+// placement-status.js fires this while answers are still being graded.
+window.addEventListener("dimelo:refresh", () => load());
 
 function levels() { return P?.vocab.levels ?? "0".repeat(MAP.vocab.length); }
 
