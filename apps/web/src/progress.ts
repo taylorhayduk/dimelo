@@ -14,8 +14,9 @@ export const progressInput: ProgressInput = {
   cutoffs: corpus.manifest.build?.vocab?.levels ?? {},
 };
 
-export function progressFor(facts: Iterable<FoldFact>) {
-  return { corpus: corpus.manifest.id, version: corpus.manifest.version, ...progressView(facts, progressInput) };
+/** levelHint: the placement result, which anchors the vocab estimate while answers are few. */
+export function progressFor(facts: Iterable<FoldFact>, levelHint?: string | null) {
+  return { corpus: corpus.manifest.id, version: corpus.manifest.version, ...progressView(facts, { ...progressInput, levelHint }) };
 }
 
 /**

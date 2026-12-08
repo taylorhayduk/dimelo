@@ -335,7 +335,7 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method GET">GET</span> <code>/api/me</code> <span class="pill auth">auth</span></td><td>–</td><td><code>SessionUser</code></td><td>Who is signed in.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/vocab</code></td><td><code>?level=A1..C1&amp;limit=1..500&amp;offset</code></td><td><code>{ corpus, version, total, limit, offset, items: VocabItem[] }</code></td><td>Pages the corpus (8,000 words) from memory.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/corpus/map</code></td><td>–</td><td><code>CorpusMap</code></td><td>Static half of the progress page. <code>Cache-Control: max-age=3600</code>.</td></tr>
-          <tr><td><span class="method GET">GET</span> <code>/api/progress</code> <span class="pill auth">auth</span></td><td><code>?demo</code> skips auth</td><td><code>{ demo: boolean; corpus; version } &amp; ProgressView</code></td><td>Folds the user's facts into levels and estimates: <code>vocab.estimate</code> (latent model: known, 90% range, slip, guess, curve fit), <code>vocab.posterior</code> (P(known) digit per rank), <code>vocab.curve</code> (with 90% band), <code>vocab.observed</code> (tested, known, missed per rank bin). <code>?demo</code> folds a seeded simulated learner, nothing stored.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/progress</code> <span class="pill auth">auth</span></td><td><code>?demo</code> skips auth</td><td><code>{ demo: boolean; corpus; version } &amp; ProgressView</code></td><td>Folds the user's facts into levels and estimates: <code>vocab.estimate</code> (latent model: known, 90% range, slip, guess, curve fit, <code>levelHint</code>: the placement level used as the curve's prior, from <code>placementTallies</code>), <code>vocab.posterior</code> (P(known) digit per rank), <code>vocab.curve</code> (with 90% band), <code>vocab.observed</code> (tested, known, missed per rank bin). <code>?demo</code> folds a seeded simulated learner, nothing stored.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/deck</code> <span class="pill auth">auth</span></td><td><code>?size=1..50&amp;exclude=id,id</code></td><td><code>Plan &amp; { cards: (PlannedCard &amp; CardPrompt)[] }</code></td><td>Next deck from <code>schedule()</code>, in-process. Never stored.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td><code>RecordFactBody</code></td><td><code>202 { taskRunId, attemptId }</code> · <code>400 { error }</code></td><td>Validates, then starts <code>recordFacts</code>. Doesn't write the ledger itself.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td>–</td><td><code>Fact[]</code></td><td>The user's raw ledger, in fold order.</td></tr>
@@ -521,7 +521,8 @@ foldMastery(facts: Iterable&lt;FoldFact&gt;): Map&lt;itemId, ItemStats&gt;
 
 // @dimelo/fold — estimate.ts
 interface AnsweredWord { rank: number; attempts: number; correct: number }
-latentEstimate(words: AnsweredWord[], { total }): {
+levelPrior(target, total): Prior   // placement level -> prior centred on ~target words
+latentEstimate(words: AnsweredWord[], { total, prior? }): {
   known; low; high; sd; slip; guess; fit: { a; b; pivot; cov };
   posterior: number[];        // P(known) per tested word
   bands: { from; to; tested; known; missed; expectedKnown; curve }[];

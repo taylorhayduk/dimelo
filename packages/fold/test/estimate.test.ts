@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVE, anchoredEstimate, bandEstimate, fitLogistic, latentEstimate, logisticEstimate, logisticLearner, pKnown, rng, sampleRanks, type AnsweredWord, type TestedWord } from "../src/index.js";
+import { ACTIVE, anchoredEstimate, bandEstimate, fitLogistic, latentEstimate, levelPrior, logisticEstimate, logisticLearner, pKnown, rng, sampleRanks, type AnsweredWord, type TestedWord } from "../src/index.js";
 
 const TOTAL = 8000;
 
@@ -191,5 +191,39 @@ describe("latentEstimate (the default): every answer, right or wrong, at every l
     expect(err.latent).toBeLessThan(0.9 * err.anchored);
     expect(Math.abs(bias.latent)).toBeLessThan(0.5 * Math.abs(bias.anchored));
     expect(covered / runs).toBeGreaterThanOrEqual(0.8);
+  });
+});
+
+describe("levelPrior: a placement level as the curve's prior", () => {
+  const curveSum = (a: number, b: number) => { let n = 0; for (let r = 1; r <= TOTAL; r++) n += 1 / (1 + Math.exp(-(a + b * Math.log(r / 2000)))); return n; };
+
+  it("centres the prior curve on the target vocabulary", () => {
+    for (const target of [375, 2250, 6500]) {
+      const p = levelPrior(target, TOTAL);
+      expect(curveSum(p.a.mean, p.b.mean)).toBeCloseTo(target, -1);
+    }
+  });
+
+  it("keeps a short, all-right sample of common words near the level, with a wide range", () => {
+    const words = [30, 80, 150, 300, 450, 700, 900, 1200, 1500, 1800, 2100, 2300].map((rank) => ({ rank, attempts: 1, correct: 1 }));
+    const loose = latentEstimate(words, { total: TOTAL })!;
+    const b1 = latentEstimate(words, { total: TOTAL, prior: levelPrior(2250, TOTAL) })!;
+    expect(b1.known).toBeLessThan(loose.known);
+    expect(b1.known).toBeGreaterThan(1500);
+    expect(b1.known).toBeLessThan(3600);
+    expect(b1.high - b1.low).toBeGreaterThan(1500);
+  });
+
+  it("gives way to plenty of answers: a wrong level stops mattering", () => {
+    const random = rng(21), learner = logisticLearner(2.2, -1.5); // truly about 6,100 words
+    const words = sampleRanks(random, 1000, TOTAL, "frequent").map((rank) => {
+      const k = random() < learner.pKnow(rank);
+      let c = 0; for (let i = 0; i < 2; i++) if (random() < (k ? 0.92 : 0.15)) c++;
+      return { rank, attempts: 2, correct: c };
+    });
+    const free = latentEstimate(words, { total: TOTAL })!;
+    const wrong = latentEstimate(words, { total: TOTAL, prior: levelPrior(1125, TOTAL) })!; // told A2
+    expect(Math.abs(wrong.known - free.known)).toBeLessThan(400);
+    expect(wrong.known).toBeGreaterThan(5000);
   });
 });

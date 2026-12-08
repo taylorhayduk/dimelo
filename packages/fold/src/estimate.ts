@@ -67,6 +67,32 @@ const sigmoid = (z: number) => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / 
  */
 export const DEFAULT_PRIOR = { a: { mean: 0, sd: 2.5 }, b: { mean: -1.5, sd: 1 } };
 
+/**
+ * The latent estimate's prior. Tighter on the intercept (sd 1.5, not 2.5): with a few
+ * dozen words, all of them common and all right, a vague intercept let the curve fly up
+ * and called a B1 learner C1 (6,500 words after a 25-word placement). Simulation agrees:
+ * mean error 244 vs 250 words. Centred on half-rank = pivot unless a level says otherwise.
+ */
+export const LATENT_PRIOR = { a: { mean: 0, sd: 1.5 }, b: { mean: -1.5, sd: 1 } };
+
+/**
+ * A prior for a learner believed to know about `target` of the `total` words, e.g. the
+ * middle of their placement level's band (2,250 for B1 = ranks 1,501-3,000). The
+ * intercept's mean is solved so the prior curve adds up to `target`; its sd (default
+ * 0.6, roughly "within a level") lets a few hundred answers move it anywhere.
+ */
+export function levelPrior(target: number, total: number, pivot = total / 4, sd = 0.6) {
+  const b = LATENT_PRIOR.b;
+  const count = (a: number) => {
+    let n = 0;
+    for (let r = 1; r <= total; r++) n += sigmoid(a + b.mean * Math.log(r / pivot));
+    return n;
+  };
+  let lo = -15, hi = 15;
+  for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (count(mid) < target) lo = mid; else hi = mid; }
+  return { a: { mean: (lo + hi) / 2, sd }, b };
+}
+
 export interface LogisticOptions {
   total: number;
   /** Rank the intercept is measured at. Default total / 4 (2,000 of 8,000). */
@@ -366,7 +392,7 @@ export function latentEstimate(words: readonly AnsweredWord[], opts: LatentOptio
     }
   }
   const pivot = opts.pivot ?? total / 4;
-  const prior = opts.prior ?? DEFAULT_PRIOR;
+  const prior = opts.prior ?? LATENT_PRIOR;
   const [sa, sb] = opts.slipPrior ?? [4, 40], [ga, gb] = opts.guessPrior ?? [4, 24];
   const pa = 1 / prior.a.sd ** 2, pb = 1 / prior.b.sd ** 2;
   const n = words.length;

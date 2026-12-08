@@ -9,7 +9,7 @@
 // number of known words, and how often the 90% interval covers it.
 
 import {
-  anchoredEstimate, ACTIVE, bandEstimate, fitLogistic, latentEstimate, logisticLearner, rng, sampleRanks,
+  anchoredEstimate, ACTIVE, bandEstimate, DEFAULT_PRIOR, fitLogistic, latentEstimate, levelPrior, logisticLearner, rng, sampleRanks,
   type AnsweredWord, type TestedWord,
 } from "../src/index.js";
 
@@ -22,6 +22,16 @@ const shapes: Record<string, (r: number) => number> = {
   demoB1: logisticLearner(0.4, -1.6).pKnow,
   cognates: (r) => (r < 1000 ? 0.95 : r < 3000 ? 0.95 - (0.65 * (r - 1000)) / 2000 : 0.3),
   cliff: (r) => (r < 2500 ? 0.9 : 0.1),
+  beginnerA1: logisticLearner(-1.8, -1.5).pKnow,
+  advancedC1: logisticLearner(2.2, -1.5).pKnow,
+};
+// The placement level each learner would get (the band holding its 50% rank), for the
+// "+hint" variants, and a level too high for "+wrong hint".
+const CUTOFF = { A1: 375, A2: 1125, B1: 2250, B2: 4000, C1: 6500 }; // middle of each level's band
+// [right level, one level too high], by each learner's true expected vocabulary.
+const hint: Record<string, [number, number]> = {
+  smooth: [CUTOFF.B1, CUTOFF.B2], steep: [CUTOFF.B2, CUTOFF.C1], demoB1: [CUTOFF.B2, CUTOFF.C1], cognates: [CUTOFF.B2, CUTOFF.C1],
+  cliff: [CUTOFF.B1, CUTOFF.B2], beginnerA1: [CUTOFF.A2, CUTOFF.B1], advancedC1: [CUTOFF.C1, CUTOFF.C1],
 };
 
 const graders = { typical: { slip: 0.08, guess: 0.15 }, strict: { slip: 0.03, guess: 0.05 }, noisy: { slip: 0.15, guess: 0.3 } };
@@ -88,9 +98,9 @@ function isotonicEstimate(words: TestedWord[]) {
 // --- The experiment --------------------------------------------------------------------
 
 type Row = { err: Record<string, number>; cover: Record<string, boolean> };
-const METHODS = ["bands(VST)", "isotonic", "anchored(now)", "graded", "latent", "latent-fixed"] as const;
+const METHODS = ["bands(VST)", "isotonic", "anchored", "graded", "latent(sd2.5)", "latent", "+hint", "+wronghint"] as const;
 
-function runOne(seed: number, pKnow: (r: number) => number, n: number, how: "frequent" | "uniform", g: { slip: number; guess: number }, maxTries: number): Row {
+function runOne(seed: number, pKnow: (r: number) => number, hints: [number, number], n: number, how: "frequent" | "uniform", g: { slip: number; guess: number }, maxTries: number): Row {
   const random = rng(seed);
   const truth = Array.from({ length: TOTAL }, (_, i) => random() < pKnow(i + 1));
   const actual = truth.filter(Boolean).length;
@@ -104,10 +114,12 @@ function runOne(seed: number, pKnow: (r: number) => number, n: number, how: "fre
   const est: Record<string, { known: number; low: number; high: number }> = {
     "bands(VST)": bandEstimate(binary, { total: TOTAL })!,
     isotonic: isotonicEstimate(binary),
-    "anchored(now)": anchoredEstimate(binary, { total: TOTAL })!,
+    anchored: anchoredEstimate(binary, { total: TOTAL })!,
     graded: gradedEstimate(answered),
+    "latent(sd2.5)": latentEstimate(answered, { total: TOTAL, prior: DEFAULT_PRIOR })!,
     latent: latentEstimate(answered, { total: TOTAL })!,
-    "latent-fixed": latentEstimate(answered, { total: TOTAL, fixedNoise: true })!,
+    "+hint": latentEstimate(answered, { total: TOTAL, prior: levelPrior(hints[0], TOTAL, TOTAL / 4) })!,
+    "+wronghint": latentEstimate(answered, { total: TOTAL, prior: levelPrior(hints[1], TOTAL, TOTAL / 4) })!,
   };
   const err: Record<string, number> = {}, cover: Record<string, boolean> = {};
   for (const m of METHODS) { err[m] = est[m].known - actual; cover[m] = est[m].low <= actual && actual <= est[m].high; }
@@ -116,7 +128,7 @@ function runOne(seed: number, pKnow: (r: number) => number, n: number, how: "fre
 
 const scenarios: [string, (r: number) => number, number, "frequent" | "uniform", keyof typeof graders, number][] = [];
 for (const [name, f] of Object.entries(shapes)) {
-  for (const [n, how] of [[60, "frequent"], [300, "frequent"], [300, "uniform"], [1000, "frequent"]] as const) scenarios.push([name, f, n, how, "typical", 4]);
+  for (const [n, how] of [[25, "frequent"], [60, "frequent"], [300, "frequent"], [300, "uniform"], [1000, "frequent"]] as const) scenarios.push([name, f, n, how, "typical", 4]);
 }
 for (const gname of ["strict", "noisy"] as const) for (const name of ["demoB1", "cognates"]) scenarios.push([name, shapes[name], 300, "frequent", gname, 4]);
 for (const name of ["demoB1", "cliff"]) scenarios.push([name, shapes[name], 300, "frequent", "typical", 1]);
@@ -125,7 +137,7 @@ const totals: Record<string, { abs: number; sq: number; cover: number; covN: num
 console.log(`MAE (mean |estimate - truth|, words) over ${RUNS} learners per row; [coverage of the 90% interval]`);
 console.log(["scenario".padEnd(36), ...METHODS.map((m) => m.padStart(15))].join(""));
 for (const [name, f, n, how, gname, tries] of scenarios) {
-  const rows = Array.from({ length: RUNS }, (_, s) => runOne(1000 * s + n + name.length * 7 + tries, f, n, how, graders[gname], tries));
+  const rows = Array.from({ length: RUNS }, (_, s) => runOne(1000 * s + n + name.length * 7 + tries, f, hint[name], n, how, graders[gname], tries));
   const cells: string[] = [];
   const maes: Record<string, number> = {};
   for (const m of METHODS) {

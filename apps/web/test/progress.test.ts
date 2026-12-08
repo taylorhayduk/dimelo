@@ -1,18 +1,18 @@
-// Progress routes. listFacts is the only database call, so a fake pool that returns
-// canned rows is enough: no Postgres needed here.
+// Progress routes. listFacts and placementTallies are the only database calls, so a fake
+// pool that returns canned rows is enough: no Postgres needed here.
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import type pg from "pg";
-import { corpora } from "@dimelo/corpus";
+import { corpora, placementPlan } from "@dimelo/corpus";
 import { createApp } from "../src/app.js";
 import { headerAuth, pick, recordingStartTask } from "./helpers.js";
 
 const es = corpora.es;
 const top = [...es.vocab].sort((a, b) => a.rank - b.rank);
 
-function appWithFacts(rows: { item_id: string; correct: boolean }[]) {
+function appWithFacts(rows: { item_id: string; correct: boolean }[], tallies: { level: string; correct: number; total: number }[] = []) {
   const pool = {
-    query: async () => ({
+    query: async (sql: string) => sql.includes("a.kind = 'placement'") ? { rows: tallies } : ({
       rows: rows.map((r, i) => ({ id: String(i + 1), user_id: "u1", item_id: r.item_id, correct: r.correct, created_at: new Date(i * 1000) })),
     }),
   } as unknown as pg.Pool;
@@ -56,6 +56,25 @@ describe("GET /api/progress", () => {
     expect(v.observed[0]).toMatchObject({ from: 1, to: 100, tested: 40, known: 30, missed: 10 });
     for (const pt of v.curve) expect(pt.lo <= pt.p && pt.p <= pt.hi).toBe(true);
     expect(res.body.grammar.levels).toHaveLength(es.grammar.length);
+  });
+
+  // The bug this guards: a B1 learner's first placement sentences, all right, read as C1
+  // (~6,450 words), because a few common words extrapolated up the whole curve.
+  it("anchors a short placement to the placement level, with a wide range", async () => {
+    const sentences = placementPlan("B1").slice(0, 9); // A2 and B1 sentences, graded so far
+    const rows = sentences.flatMap((s) => s.items.map((it) => ({ item_id: it.itemId, correct: true })));
+    const tallies = ["A2", "B1"].map((level) => {
+      const n = sentences.filter((s) => s.level === level).reduce((k, s) => k + s.items.length, 0);
+      return { level, correct: n, total: n };
+    });
+    const res = await request(appWithFacts(rows, tallies)).get("/api/progress").set("x-test-user", "u1").expect(200);
+    const e = res.body.vocab.estimate;
+    expect(res.body.vocab.tested).toBeLessThan(40);
+    expect(e.levelHint).toBe("B1");
+    expect(e.known).toBeGreaterThan(1500);
+    expect(e.known).toBeLessThan(4000);
+    expect(e.high - e.low).toBeGreaterThan(1500);
+    expect(["B1", "B2"]).toContain(res.body.vocab.level);
   });
 
   it("serves the same demo learner to anyone with ?demo, without touching the ledger", async () => {

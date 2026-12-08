@@ -123,7 +123,11 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
     if (req.query.demo !== undefined) return void res.json({ demo: true, ...progressFor(demoFacts()) });
     next();
   }, requireUser, async (req, res) => {
-    res.json({ demo: false, ...progressFor(await listFacts(pool, (req as Authed).user.id)) });
+    const userId = (req as Authed).user.id;
+    const [facts, tallies] = await Promise.all([listFacts(pool, userId), placementTallies(pool, userId)]);
+    // The placement level anchors the vocab estimate's prior, so a 25-word placement
+    // reads as its level with a wide range instead of extrapolating from a few words.
+    res.json({ demo: false, ...progressFor(facts, placementLevel(tallies as LevelTally[]).level) });
   });
 
   app.get("/api/facts", requireUser, async (req, res) => {

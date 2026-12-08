@@ -2,7 +2,7 @@
 // Pure: facts and corpus in, plain JSON out. The web service calls this per request.
 
 import { ACTIVE, foldMastery, levelOf, MASTERY, type FoldFact, type MasteryState } from "./mastery.js";
-import { bandEstimate, latentEstimate, pKnown, type AnsweredWord, type TestedWord } from "./estimate.js";
+import { bandEstimate, latentEstimate, levelPrior, pKnown, type AnsweredWord, type TestedWord } from "./estimate.js";
 import { grammarEstimate } from "./grammar.js";
 
 export interface VocabEntry { id: string; rank: number; level: string }
@@ -15,6 +15,12 @@ export interface ProgressInput {
   levels: readonly string[];
   /** Cumulative highest rank per level, e.g. { A1: 750, ..., C1: 8000 }. */
   cutoffs: Readonly<Record<string, number>>;
+  /**
+   * A level the learner is believed to be at (the placement result). The vocab curve's
+   * prior then expects 50% known at the top of that level's band, so a short placement
+   * lands near its level with a wide range instead of extrapolating from a few words.
+   */
+  levelHint?: string | null;
 }
 
 export interface LevelBand {
@@ -38,7 +44,7 @@ export function progressView(facts: Iterable<FoldFact>, input: ProgressInput) {
   return progressFromState(foldMastery(facts), input);
 }
 
-export function progressFromState(state: MasteryState, { vocab, grammar, levels, cutoffs }: ProgressInput) {
+export function progressFromState(state: MasteryState, { vocab, grammar, levels, cutoffs, levelHint }: ProgressInput) {
   const words = [...vocab].sort((a, b) => a.rank - b.rank);
   const total = words.length;
   const wordLevels = words.map((w) => levelOf(state, w.id));
@@ -54,7 +60,11 @@ export function progressFromState(state: MasteryState, { vocab, grammar, levels,
   });
 
   // Every answer on every tested word, right or wrong, at any level: see latentEstimate.
-  const estimate = latentEstimate(answered, { total });
+  // A placement level becomes the prior: about the middle of that level's band.
+  const hintIdx = levelHint ? levels.indexOf(levelHint) : -1;
+  const hintRank = hintIdx >= 0 ? cutoffs[levelHint!] : undefined;
+  const hintTarget = hintRank ? (Math.min(hintRank, total) + (hintIdx > 0 ? cutoffs[levels[hintIdx - 1]] ?? 0 : 0)) / 2 : undefined;
+  const estimate = latentEstimate(answered, { total, prior: hintTarget ? levelPrior(hintTarget, total) : undefined });
   // The original method (500-word bands, known = active or better), kept for comparison.
   const bands = bandEstimate(tested, { total });
 
@@ -110,6 +120,8 @@ export function progressFromState(state: MasteryState, { vocab, grammar, levels,
         testedKnown: estimate.testedKnown, testedMissed: estimate.tested - estimate.testedKnown,
         slip: estimate.slip, guess: estimate.guess,
         fit: { a: estimate.fit.a, b: estimate.fit.b, pivot: estimate.fit.pivot },
+        /** The level whose band set the curve's prior, if any (the placement result). */
+        levelHint: hintRank ? levelHint : null,
       },
       bandEstimate: bands && { known: bands.known, low: bands.low, high: bands.high },
       /**
