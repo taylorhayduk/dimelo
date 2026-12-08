@@ -166,7 +166,7 @@ sequenceDiagram
       </pre></div>
 
       <h3>Answers: the <code>gradeAnswer</code> flow <span class="pill built">built</span></h3>
-      <p class="muted">The placement uses this today. The web service stores the clip (or typed text) as a pending attempt, passes only the attempt id to the flow, and the progress page polls <code>/api/placement/result</code> every 5 s until nothing is pending. Grades land in any order. The SSE feed for practice is still <span class="pill planned">planned</span>.</p>
+      <p class="muted">The placement and the practice page both use this. The web service stores the clip (or typed text, or an "I don't know") as an attempt, passes only the attempt id to the flow, and returns 202. The progress page polls <code>/api/placement/result</code> every 5 s; the practice page polls <code>/api/attempts?kind=practice</code> every 1.5 s while any of its answers are pending and feeds each grade into the session reducer. Grades land in any order. An "I don't know" skips the model: transcribe and grade decide by rule (<code>rule@1</code>: every item missed). An SSE feed instead of polling is still <span class="pill planned">planned</span>.</p>
       <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   participant B as Browser
@@ -174,7 +174,7 @@ sequenceDiagram
   participant G as gradeAnswer flow
   participant P as Postgres
 
-  B->>W: POST /api/attempts?cardId=… (audio/* clip) or {cardId, answer}
+  B->>W: POST /api/attempts?cardId=… (audio/* clip) or {cardId, answer | outcome:"dont_know", latencyMs, hintUsed, shownAt, why}
   W->>P: INSERT attempts (card snapshot, audio, outcome, latency): immutable
   W->>G: startFlow("dimelo-workflows/gradeAnswer", [attemptId], {idempotencyKey: attemptId})
   W->>P: INSERT attempt_events run_started(flowRunId)
@@ -182,8 +182,8 @@ sequenceDiagram
   G->>P: step transcribe: typed text, or clip → transcriber (retry 3, 1s ×2)
   G->>G: step grade: each card item's expect text found? (retry 3)
   G->>P: step record: attempt_events graded + appendFacts, one transaction (unique index: once per attempt)
-  B->>W: GET /api/placement/result (every 5 s while pending)
-  W-->>B: {counts, level, byLevel, done}
+  B->>W: GET /api/placement/result (placement, every 5 s) or /api/attempts?kind=practice (practice, every 1.5 s)
+  W-->>B: {counts, ...} → practice: reduce(session, graded)
       </pre></div>
 
       <h3>Read paths: progress and the nightly deck</h3>
@@ -364,7 +364,7 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
       <table>
         <thead><tr><th>Route</th><th>Request</th><th>Response</th><th>Does</th></tr></thead>
         <tbody>
-          <tr><td><span class="method GET">GET</span> <code>/</code></td><td>–</td><td><code>302</code></td><td>Signed out → <code>/login</code>; no facts or attempts → <code>/welcome</code> (placement); else <code>/progress</code>. Pages: <code>/login</code>, <code>/welcome</code>, <code>/progress</code>, <code>/dev</code> (old harness).</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/</code></td><td>–</td><td><code>302</code></td><td>Signed out → <code>/login</code>; no facts or attempts → <code>/welcome</code> (placement); else <code>/progress</code>. Pages: <code>/login</code>, <code>/welcome</code>, <code>/practice</code> (type or speak, English → Spanish; runs <code>session.ts</code> from <code>/js/session.js</code>), <code>/progress</code>, <code>/dev</code> (old harness).</td></tr>
           <tr><td><span class="method ALL">ALL</span> <code>/api/auth/*</code></td><td>Better Auth</td><td>Better Auth</td><td>Email + password sign-up, sign-in, sign-out, session cookie. Self-hosted, no keys.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/healthz</code></td><td>–</td><td><code>{ ok: true }</code></td><td>Runs <code>SELECT 1</code>. Render health check.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/me</code> <span class="pill auth">auth</span></td><td>–</td><td><code>SessionUser</code></td><td>Who is signed in.</td></tr>
@@ -377,7 +377,7 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number; attempts: number }</code></td><td>"Reset my ledger": facts and attempts, so <code>/</code> offers the placement again.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/workflows/ping</code></td><td>–</td><td><code>{ taskRunId, status, results }</code></td><td>Round trip web → <code>dbPing</code> run → Postgres → web.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/placement</code></td><td>–</td><td><code>{ title, sentences: {id, stage: "word" | "phrase" | "sentence", level, en}[] }</code></td><td>Placement script: single words, then short phrases, then sentences, each stage climbing A1 to C1. No self-rating (the results place the learner) and no answers sent.</td></tr>
-          <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores the attempt (immutable), starts <code>gradeAnswer</code> with the id only and appends a <code>run_started</code> event. If the start fails, a <code>failed</code> event is appended.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, <code>{ cardId, outcome: "dont_know", source? }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB). Optional, as fields or query params: <code>latencyMs</code>, <code>hintUsed</code>, <code>shownAt</code>, <code>why</code> (card kind or <code>retry</code>)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores the attempt (immutable), starts <code>gradeAnswer</code> with the id only and appends a <code>run_started</code> event. If the start fails, a <code>failed</code> event is appended.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>?kind=placement|practice</code></td><td><code>{ counts: {pending, graded, failed}, attempts: AttemptView[] }</code></td><td>Grading status, newest first.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/placement/result</code> <span class="pill auth">auth</span></td><td>–</td><td><code>PlacementResult &amp; { counts, done }</code></td><td>Level so far: climb while each level's checked items (across words, phrases and sentences) are ≥ 70% right. Also the estimator's prior (<code>levelHint</code>).</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/events</code> <span class="pill planned">planned</span></td><td>SSE</td><td><code>graded</code> events</td><td>Grades land in the UI as runs finish.</td></tr>
@@ -461,7 +461,7 @@ corpusOf("es:vocab:casa:noun") === "es"</code></pre>
             <li><code>estimate.ts</code>: known-word estimate. Default <code>latentEstimate</code>: slip/guess model over every answer, logistic curve over log rank, fit by EM. <code>scripts/compare-estimators.ts</code> compares it with the band, isotonic and anchored methods.</li>
             <li><code>grammar.ts</code>, <code>progress.ts</code>: levels for the progress page.</li>
             <li><code>schedule.ts</code>: the deck: review / learn / probe / grammar, each card with a <code>why</code>.</li>
-            <li><code>session.ts</code>: the practice session reducer (pending → graded, retries).</li>
+            <li><code>session.ts</code>: the practice session reducer (pending → graded, retries). The practice page imports this same file in the browser, types stripped by <code>GET /js/session.js</code>.</li>
             <li><code>simulate.ts</code>: seeded learner for demos and tests.</li>
           </ul>
         </div>
