@@ -61,11 +61,11 @@ await tdb.drop();
 `task()` from `@renderinc/sdk/workflows` returns `{ name, func }`, and `func` is the undecorated task body. The SDK's own type docs say this is how tasks are meant to be unit tested, but it ships no test context, so `@dimelo/testkit` provides one:
 
 ```ts
-import { fakeTaskContext } from "@dimelo/testkit";
-import { recordVocabFact } from "../src/tasks.js";
+import { factInput, fakeTaskContext } from "@dimelo/testkit";
+import { recordFacts } from "../src/tasks.js";
 
 const { ctx, calls } = fakeTaskContext({ taskRunId: "trn-test" });
-const result = await recordVocabFact.func(ctx, { userId, vocabItemId, correct: true, source: "typed" });
+const result = await recordFacts.func(ctx, [factInput({ userId, skill: "recall", correct: true })]);
 // calls lists every ctx.run(subtask, ...) the task made; subtasks run inline too.
 ```
 

@@ -1,6 +1,6 @@
 # One ledger for any topic
 
-> Design note, December 2026. Proposal only: nothing here has changed the schema or code yet.
+> Design note, December 2026. **Steps 1 and 2 of section 7 are implemented** (the `facts` table, `es:` ids, `data/es/corpus.json`), with corpora limited to languages. The Render-concepts corpus is dropped.
 > Today the app has one append-only table, `vocab_facts`, and a Spanish vocab corpus in
 > `packages/corpus/data/vocab.v1.json`. The corpus stays JSON in the repo; Postgres holds only facts.
 > **Decision (Taylor, 2026-12-08):** schema C below is approved. Dímelo stays a language trainer: every corpus is a language corpus named by its ISO 639-1 code (`es`, `zh`, `ar`, …). The Render-concepts corpus is only a thought experiment showing the ledger isn't tied to languages; it won't be built.

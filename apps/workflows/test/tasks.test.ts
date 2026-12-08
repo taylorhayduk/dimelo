@@ -3,7 +3,7 @@
 // `render workflows dev`.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import pg from "pg";
-import { anyVocabItemId, createTestDatabase, fakeTaskContext, insertUser, type TestDatabase } from "@dimelo/testkit";
+import { createTestDatabase, factInput, fakeTaskContext, insertUser, type TestDatabase } from "@dimelo/testkit";
 
 let tdb: TestDatabase;
 let tasks: typeof import("../src/tasks.js");
@@ -23,28 +23,27 @@ describe("registered tasks", () => {
   it("use the names the web service starts them by", () => {
     // apps/web calls startTask(`${WORKFLOW_SLUG}/<name>`): a rename here breaks it silently.
     expect(tasks.dbPing.name).toBe("dbPing");
-    expect(tasks.recordVocabFact.name).toBe("recordVocabFact");
+    expect(tasks.recordFacts.name).toBe("recordFacts");
   });
 
   it("dbPing returns its run id and reaches Postgres", async () => {
     const { ctx } = fakeTaskContext({ taskRunId: "trn-ping" });
     const res = await tasks.dbPing.func(ctx);
     expect(res).toMatchObject({ taskRunId: "trn-ping", dbHost: "localhost" });
-    expect(res.vocabItems).toBeGreaterThan(0);
+    expect(res.corpora.es.vocabItems).toBeGreaterThan(0);
   });
 
-  it("recordVocabFact writes the fact through the task wrapper", async () => {
+  it("recordFacts writes the facts through the task wrapper", async () => {
     const client = new pg.Client({ connectionString: tdb.url });
     await client.connect();
     const userId = await insertUser(client);
-    const vocabItemId = await anyVocabItemId(client);
 
     const { ctx } = fakeTaskContext({ taskRunId: "trn-fact" });
-    const res = await tasks.recordVocabFact.func(ctx, { userId, vocabItemId, correct: false, source: "typed" });
+    const res = await tasks.recordFacts.func(ctx, [factInput({ userId, correct: false })]);
 
     expect(res.taskRunId).toBe("trn-fact");
     if (!res.recorded) throw new Error(res.reason);
-    const { rows } = await client.query("SELECT correct FROM vocab_facts WHERE id = $1", [res.factId]);
+    const { rows } = await client.query("SELECT correct FROM facts WHERE id = ANY($1)", [res.factIds]);
     expect(rows).toEqual([{ correct: false }]);
     await client.end();
   });

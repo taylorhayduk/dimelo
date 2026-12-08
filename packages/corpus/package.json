@@ -6,7 +6,8 @@
   "description": "Vocab seed data for D\u00edmelo, generated from open frequency and Wiktionary data. No LLM, no API keys.",
   "exports": {
     ".": "./src/index.ts",
-    "./vocab.v1.json": "./data/vocab.v1.json",
+    "./es/vocab.v1.json": "./data/es/vocab.v1.json",
+    "./es/corpus.json": "./data/es/corpus.json",
     "./types": "./src/types.ts"
   },
   "scripts": {

@@ -1,0 +1,11 @@
+{
+  "id": "es",
+  "version": 1,
+  "title": "Spanish for English speakers",
+  "language": "es",
+  "promptLanguage": "en",
+  "kinds": ["vocab", "gram"],
+  "skills": ["recall", "form", "agreement", "choice", "pronunciation"],
+  "errorCategories": ["gender", "number", "tense", "aspect", "mood", "person", "lexical", "word-order", "spelling"],
+  "files": { "vocab": "vocab.v1.json" }
+}

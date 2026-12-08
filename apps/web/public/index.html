@@ -13,7 +13,7 @@
 </head>
 <body>
   <h1>Dímelo <small>(dev harness)</small></h1>
-  <p>Scaffold check: sign up, record a vocab fact through a workflow run, read the ledger back.</p>
+  <p>Scaffold check: sign up, record a fact through a workflow run, read the ledger back.</p>
 
   <fieldset>
     <legend>Account</legend>
@@ -28,7 +28,7 @@
 
   <fieldset>
     <legend>Ledger</legend>
-    <input id="item" value="vocab.casa" />
+    <input id="item" value="es:vocab:casa:noun" />
     <button data-act="right">Record ✓</button>
     <button data-act="wrong">Record ✗</button>
     <button data-act="facts">List facts</button>
@@ -48,8 +48,8 @@
       signup: () => call("POST", "/api/auth/sign-up/email", { name: $("name").value, email: $("email").value, password: $("password").value }),
       signin: () => call("POST", "/api/auth/sign-in/email", { email: $("email").value, password: $("password").value }),
       me: () => call("GET", "/api/me"),
-      right: () => call("POST", "/api/facts", { vocabItemId: $("item").value, correct: true }),
-      wrong: () => call("POST", "/api/facts", { vocabItemId: $("item").value, correct: false }),
+      right: () => call("POST", "/api/facts", { itemId: $("item").value, skill: "recall", correct: true }),
+      wrong: () => call("POST", "/api/facts", { itemId: $("item").value, skill: "recall", correct: false }),
       facts: () => call("GET", "/api/facts"),
       reset: () => call("POST", "/api/ledger/reset"),
       ping: () => call("GET", "/api/workflows/ping"),

@@ -49,7 +49,7 @@ It worked first try against a hand-written schema (the Better Auth CLI wouldn't 
 
 <Screenshot name="local-dev-three-terminals" caption="Local dev: Postgres, the web service, and render workflows dev side by side" />
 
-<Screenshot name="local-workflow-run" caption="A recordVocabFact run in the local workflow server" />
+<Screenshot name="local-workflow-run" caption="A recordFacts run in the local workflow server" />
 
 ### The vocab corpus, without spending tokens
 
@@ -135,3 +135,18 @@ I edited migration `002` in place and deleted `003` instead of adding a "drop ta
 The next step on my Mac, `npm run dev:workflows`, failed with `sh: render: command not found`. Fair enough: I'd never installed the Render CLI on this machine. But nothing on the path I'd followed (the npm SDK, its README, the start of the Workflows local-dev docs) made it obvious that local workflow dev needs a separate binary, or that it has to be 2.35.0 or newer. That's friction log #6.
 
 Fixes: the README and tutorial step 1 now list the CLI as a prerequisite, with the install command for each OS from the CLI docs (`brew install render` on macOS). `npm run dev:workflows` now runs `scripts/check-render-cli.mjs` first. That script prints those install steps if `render` is missing, or an upgrade command if the version is older than 2.35.0, instead of a bare shell error.
+
+## 2026-12-08: One ledger for any language
+
+Taylor wanted the trainer to stay language-specific but work for any language. The design note in [`ledger-design.md`](ledger-design.md) compared five schemas, and the flat-fact one won: one row per (attempt, item, skill), with every topic-specific idea pushed into the corpus.
+
+**What changed**
+
+- `vocab_facts` became `facts`. New columns: `attempt_id` (now required), `corpus`, `skill`, `score` (optional partial credit), `error_tags`, `corpus_version` and `grader`. `vocab_item_id` became `item_id`. The append-only triggers are the same.
+- Corpora are folders. Spanish moved to `packages/corpus/data/es/`, with a new `corpus.json` manifest that declares its kinds, skills (`recall`, `form`, `agreement`, `choice`, `pronunciation`) and error categories. Ids now start with the corpus: `es:vocab:casa:noun`.
+- `validateFact()` in `@dimelo/corpus` checks the item id, the skill and every error tag against the manifest. Both write paths call it: `POST /api/facts` and the workflow task, now called `recordFacts`, which takes all of an attempt's facts and writes them in one statement.
+- Postgres only checks shape: `corpus` must match the item id's prefix, `score` must be between 0 and 1, and the user must exist. There's no `CHECK` on `skill`, because each corpus declares its own skills.
+
+**Two rules for the grader,** decided now so the fake grader and the real one agree: if the user says a different word entirely, write `recall ✗` for the word that was expected, tagged `es:lexical:...`. And a missing fact is not a correct fact: if the transcript can't show a skill (tones in Mandarin, say), the grader writes nothing for it.
+
+As before, I edited migration `002` in place rather than stacking a rename on top, since nothing is deployed. A local database needs `docker compose down -v && npm run db:setup`.

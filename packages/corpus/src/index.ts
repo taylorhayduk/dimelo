@@ -1,29 +1,90 @@
-// The corpus lives in code, not in Postgres. It's versioned JSON in this package,
-// and the database only stores facts that point at its ids.
+// Corpora live in code, not in Postgres. Each language is a folder under data/
+// with a corpus.json manifest (kinds, skills, error categories) and item files.
+// The facts table stores ids and skills as text, and this module validates them.
 import { createRequire } from "node:module";
 import type { VocabItem } from "./types.js";
 
 export type { VocabItem, PartOfSpeech } from "./types.js";
 
-type CorpusFile = { version: number; items: VocabItem[] };
+/** data/<corpus>/corpus.json */
+export interface CorpusManifest {
+  id: string;
+  version: number;
+  title: string;
+  /** BCP 47 code of the language being learned, and of the prompts. */
+  language: string;
+  promptLanguage: string;
+  kinds: string[];
+  skills: string[];
+  /** Error tags look like <corpus>:<category>:<detail>, e.g. es:gender:adj-agreement. */
+  errorCategories: string[];
+  files: Record<string, string>;
+}
+
+export interface Corpus {
+  manifest: CorpusManifest;
+  vocab: readonly VocabItem[];
+}
 
 // createRequire rather than an import attribute or import.meta.resolve, so it loads
 // the same way under tsx, Node and Vitest.
-const file: CorpusFile = createRequire(import.meta.url)("../data/vocab.v1.json");
+const load = createRequire(import.meta.url);
 
-export const corpusVersion = file.version;
-
-/** Every vocab item, highest priority first. */
-export const vocab: readonly VocabItem[] = Object.freeze(
-  [...file.items].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id)),
-);
-
-const byId = new Map(vocab.map((i) => [i.id, i]));
-
-export function getVocabItem(id: string): VocabItem | undefined {
-  return byId.get(id);
+function loadCorpus(id: string): Corpus {
+  const manifest: CorpusManifest = load(`../data/${id}/corpus.json`);
+  const file: { items: VocabItem[] } = load(`../data/${id}/${manifest.files.vocab}`);
+  const vocab = Object.freeze(
+    [...file.items].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id)),
+  );
+  return { manifest, vocab };
 }
 
-export function isVocabItemId(id: unknown): id is string {
-  return typeof id === "string" && byId.has(id);
+/** Every corpus shipped in this package, by id. Add a language by adding a folder and a line here. */
+export const corpora: Readonly<Record<string, Corpus>> = Object.freeze({
+  es: loadCorpus("es"),
+});
+
+/** The corpus the app drills today. */
+export const DEFAULT_CORPUS = "es";
+export const corpusVersion = corpora[DEFAULT_CORPUS].manifest.version;
+/** Spanish vocab, highest priority first. */
+export const vocab = corpora[DEFAULT_CORPUS].vocab;
+
+const items = new Map<string, VocabItem>();
+for (const c of Object.values(corpora)) for (const i of c.vocab) items.set(i.id, i);
+
+/** "es:vocab:casa:noun" -> "es" */
+export function corpusOf(itemId: string): string {
+  return itemId.split(":", 1)[0];
+}
+
+export function getItem(id: string): VocabItem | undefined {
+  return items.get(id);
+}
+
+export function isItemId(id: unknown): id is string {
+  return typeof id === "string" && items.has(id);
+}
+
+/** A fact as the corpus sees it: what was practised, not who or when. */
+export interface FactShape {
+  itemId: string;
+  skill: string;
+  errorTags?: string[];
+}
+
+/** Why this fact doesn't fit the corpus, or null if it does. */
+export function validateFact(f: FactShape): string | null {
+  if (!isItemId(f.itemId)) return `Unknown item id: ${JSON.stringify(f.itemId)}`;
+  const { manifest } = corpora[corpusOf(f.itemId)];
+  if (!manifest.skills.includes(f.skill)) {
+    return `Unknown skill ${JSON.stringify(f.skill)} for corpus ${manifest.id} (expected one of ${manifest.skills.join(", ")})`;
+  }
+  for (const tag of f.errorTags ?? []) {
+    const [corpus, category, detail] = tag.split(":");
+    if (corpus !== manifest.id || !manifest.errorCategories.includes(category) || !detail) {
+      return `Bad error tag ${JSON.stringify(tag)}: expected ${manifest.id}:<category>:<detail> with category one of ${manifest.errorCategories.join(", ")}`;
+    }
+  }
+  return null;
 }

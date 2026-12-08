@@ -39,7 +39,7 @@ const DICT = new Map([
 describe("buildCorpus", () => {
   it("keeps the most frequent allowed lemmas, in rank order", () => {
     const { items } = buildCorpus(ROWS, DICT, NO_CURATION, CONFIG);
-    assert.deepEqual(items.map((i) => i.id), ["vocab:ser:verb", "vocab:estar:verb", "vocab:padre:noun"]);
+    assert.deepEqual(items.map((i) => i.id), ["es:vocab:ser:verb", "es:vocab:estar:verb", "es:vocab:padre:noun"]);
     assert.deepEqual(items.map((i) => i.rank), [1, 2, 3]);
   });
 
@@ -52,8 +52,8 @@ describe("buildCorpus", () => {
 
   it("marks items that share an English prompt", () => {
     const { items } = buildCorpus(ROWS, DICT, NO_CURATION, CONFIG);
-    assert.deepEqual(items[0].ambiguousWith, ["vocab:estar:verb"]);
-    assert.deepEqual(items[1].ambiguousWith, ["vocab:ser:verb"]);
+    assert.deepEqual(items[0].ambiguousWith, ["es:vocab:estar:verb"]);
+    assert.deepEqual(items[1].ambiguousWith, ["es:vocab:ser:verb"]);
     assert.deepEqual(items[2].ambiguousWith, []);
   });
 

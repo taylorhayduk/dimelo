@@ -8,53 +8,89 @@ export function createPool(connectionString = process.env.DATABASE_URL): pg.Pool
   return new pg.Pool({ connectionString, max: 5 });
 }
 
-export type VocabFactInput = {
+export type FactInput = {
   userId: string;
-  vocabItemId: string;
+  /** One answer. Every fact the grader derives from that answer shares it. */
+  attemptId: string;
+  /** Corpus id, e.g. 'es:vocab:casa:noun'. The corpus (its prefix) is derived from it. */
+  itemId: string;
+  /** One of the corpus manifest's skills, e.g. 'recall' or 'agreement'. */
+  skill: string;
   correct: boolean;
+  /** Optional partial credit, 0..1. */
+  score?: number | null;
+  /** '<corpus>:<category>:<detail>', e.g. 'es:gender:adj-agreement'. */
+  errorTags?: string[];
+  corpusVersion: number;
   source: "typed" | "spoken";
-  attemptId?: string | null;
+  /** Who graded it: 'fake@1', 'manual', or a model id. */
+  grader: string;
   prompt?: string | null;
   answer?: string | null;
 };
 
-export type VocabFact = VocabFactInput & { id: string; createdAt: Date };
+export type Fact = Required<Omit<FactInput, "score" | "prompt" | "answer">> & {
+  id: string;
+  corpus: string;
+  score: number | null;
+  prompt: string | null;
+  answer: string | null;
+  createdAt: Date;
+};
+
+const COLUMNS = [
+  "user_id", "attempt_id", "corpus", "item_id", "skill", "correct", "score",
+  "error_tags", "corpus_version", "source", "grader", "prompt", "answer",
+] as const;
 
 /**
- * Append one fact to the ledger. The table refuses UPDATE, so this is the only write path.
- * vocabItemId is a corpus id (e.g. 'vocab:casa:noun'). The corpus isn't in Postgres, so
- * callers validate it against @dimelo/corpus before calling this.
+ * Append the facts from one or more attempts in a single statement, so an attempt
+ * is never half-written. The table refuses UPDATE, so this is the only write path.
+ * Item ids, skills and error tags are NOT checked here: the corpus isn't in Postgres,
+ * so callers validate with validateFact() from @dimelo/corpus first.
  */
-export async function appendVocabFact(db: pg.Pool | pg.PoolClient, f: VocabFactInput): Promise<VocabFact> {
+export async function appendFacts(db: pg.Pool | pg.PoolClient, facts: FactInput[]): Promise<Fact[]> {
+  if (facts.length === 0) return [];
+  const params: unknown[] = [];
+  const tuples = facts.map((f) => {
+    const values = [
+      f.userId, f.attemptId, f.itemId.split(":", 1)[0], f.itemId, f.skill, f.correct, f.score ?? null,
+      f.errorTags ?? [], f.corpusVersion, f.source, f.grader, f.prompt ?? null, f.answer ?? null,
+    ];
+    return `(${values.map((v) => `$${params.push(v)}`).join(", ")})`;
+  });
   const { rows } = await db.query(
-    `INSERT INTO vocab_facts (user_id, vocab_item_id, correct, source, attempt_id, prompt, answer)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id::text, created_at`,
-    [f.userId, f.vocabItemId, f.correct, f.source, f.attemptId ?? null, f.prompt ?? null, f.answer ?? null],
+    `INSERT INTO facts (${COLUMNS.join(", ")}) VALUES ${tuples.join(", ")} RETURNING *, id::text AS id`,
+    params,
   );
-  return { ...f, id: rows[0].id, createdAt: rows[0].created_at };
+  return rows.map(toFact);
 }
 
-/** Facts for one user in ledger order: the input to the fold. */
-export async function listVocabFacts(db: pg.Pool, userId: string): Promise<VocabFact[]> {
+/** Facts for one user in ledger order, (created_at, id): the input to the fold. */
+export async function listFacts(db: pg.Pool, userId: string): Promise<Fact[]> {
   const { rows } = await db.query(
-    `SELECT id::text, user_id, vocab_item_id, correct, source, attempt_id, prompt, answer, created_at
-       FROM vocab_facts WHERE user_id = $1 ORDER BY created_at, id`,
+    "SELECT *, id::text AS id FROM facts WHERE user_id = $1 ORDER BY facts.created_at, facts.id",
     [userId],
   );
-  return rows.map((r) => ({
-    id: r.id, userId: r.user_id, vocabItemId: r.vocab_item_id, correct: r.correct, source: r.source,
-    attemptId: r.attempt_id, prompt: r.prompt, answer: r.answer, createdAt: r.created_at,
-  }));
+  return rows.map(toFact);
+}
+
+function toFact(r: Record<string, any>): Fact {
+  return {
+    id: r.id, userId: r.user_id, attemptId: r.attempt_id, corpus: r.corpus, itemId: r.item_id,
+    skill: r.skill, correct: r.correct, score: r.score, errorTags: r.error_tags,
+    corpusVersion: r.corpus_version, source: r.source, grader: r.grader,
+    prompt: r.prompt, answer: r.answer, createdAt: r.created_at,
+  };
 }
 
 /** "Reset my ledger": the one sanctioned delete, opted into per transaction. */
-export async function resetVocabFacts(db: pg.Pool, userId: string): Promise<number> {
+export async function resetFacts(db: pg.Pool, userId: string): Promise<number> {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL dimelo.allow_ledger_delete = 'on'");
-    const res = await client.query("DELETE FROM vocab_facts WHERE user_id = $1", [userId]);
+    const res = await client.query("DELETE FROM facts WHERE user_id = $1", [userId]);
     await client.query("COMMIT");
     return res.rowCount ?? 0;
   } catch (err) {

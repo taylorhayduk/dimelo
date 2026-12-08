@@ -2,8 +2,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import type pg from "pg";
-import { appendVocabFact, createPool } from "@dimelo/db";
-import { anyVocabItemId, createTestDatabase, insertUser, type TestDatabase } from "@dimelo/testkit";
+import { appendFacts, createPool } from "@dimelo/db";
+import { anyVocabItemId, createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
 import { createApp } from "../src/app.js";
 import { WorkflowsUnreachableError } from "../src/workflows.js";
 import { headerAuth, recordingStartTask } from "./helpers.js";
@@ -17,7 +17,7 @@ beforeAll(async () => {
   tdb = await createTestDatabase();
   pool = createPool(tdb.url);
   userId = await insertUser(pool);
-  itemId = await anyVocabItemId(pool);
+  itemId = await anyVocabItemId();
 });
 afterAll(async () => {
   await pool.end();
@@ -36,7 +36,7 @@ describe("public routes", () => {
 
   it("GET /api/vocab serves the in-code corpus by priority", async () => {
     const res = await request(appWith().app).get("/api/vocab").expect(200);
-    expect(res.body.version).toBe(1);
+    expect(res.body).toMatchObject({ corpus: "es", version: 1 });
     expect(res.body.items.length).toBeGreaterThan(0);
     const priorities = res.body.items.map((r: { priority: number }) => r.priority);
     expect(priorities).toEqual([...priorities].sort((a, b) => b - a));
@@ -48,7 +48,7 @@ describe("signed-in routes", () => {
     const { app } = appWith();
     await request(app).get("/api/me").expect(401);
     await request(app).get("/api/facts").expect(401);
-    await request(app).post("/api/facts").send({ vocabItemId: itemId, correct: true }).expect(401);
+    await request(app).post("/api/facts").send({ itemId, correct: true }).expect(401);
     await request(app).post("/api/ledger/reset").expect(401);
   });
 
@@ -59,13 +59,19 @@ describe("signed-in routes", () => {
 
   it("POST /api/facts validates the body", async () => {
     const { app, calls } = appWith();
-    await request(app).post("/api/facts").set("x-test-user", userId).send({ vocabItemId: itemId }).expect(400);
+    await request(app).post("/api/facts").set("x-test-user", userId).send({ itemId }).expect(400);
     await request(app).post("/api/facts").set("x-test-user", userId).send({ correct: true }).expect(400);
     await request(app)
       .post("/api/facts")
       .set("x-test-user", userId)
-      .send({ vocabItemId: "vocab:nope:noun", correct: true })
-      .expect(400, { error: "Unknown vocab item id: vocab:nope:noun" });
+      .send({ itemId: "es:vocab:nope:noun", correct: true })
+      .expect(400, { error: 'Unknown item id: "es:vocab:nope:noun"' });
+    const badSkill = await request(app)
+      .post("/api/facts")
+      .set("x-test-user", userId)
+      .send({ itemId, skill: "telepathy", correct: true })
+      .expect(400);
+    expect(badSkill.body.error).toMatch(/Unknown skill "telepathy"/);
     expect(calls).toEqual([]);
   });
 
@@ -74,21 +80,24 @@ describe("signed-in routes", () => {
     const res = await request(app)
       .post("/api/facts")
       .set("x-test-user", userId)
-      .send({ vocabItemId: itemId, correct: true, answer: "la casa", prompt: "the house" })
+      .send({ itemId, correct: true, answer: "la casa", prompt: "the house" })
       .expect(202);
     expect(res.body.taskRunId).toBe("trn-fake-1");
+    expect(res.body.attemptId).toMatch(/^[0-9a-f-]{36}$/);
     expect(calls).toEqual([
       {
-        name: "recordVocabFact",
-        args: [{ userId, vocabItemId: itemId, correct: true, source: "typed", answer: "la casa", prompt: "the house" }],
+        name: "recordFacts",
+        args: [[{
+          userId, attemptId: res.body.attemptId, itemId, skill: "recall", correct: true, errorTags: [],
+          corpusVersion: 1, source: "typed", grader: "manual", answer: "la casa", prompt: "the house",
+        }]],
       },
     ]);
   });
 
   it("GET /api/facts and POST /api/ledger/reset only touch the caller's facts", async () => {
     const other = await insertUser(pool);
-    await appendVocabFact(pool, { userId, vocabItemId: itemId, correct: true, source: "typed" });
-    await appendVocabFact(pool, { userId: other, vocabItemId: itemId, correct: false, source: "typed" });
+    await appendFacts(pool, [factInput({ userId, itemId }), factInput({ userId: other, itemId, correct: false })]);
     const { app } = appWith();
 
     const mine = await request(app).get("/api/facts").set("x-test-user", userId).expect(200);
@@ -103,9 +112,9 @@ describe("signed-in routes", () => {
 
 describe("workflows wiring", () => {
   it("GET /api/workflows/ping returns the run's status and results", async () => {
-    const { app, calls } = appWith(recordingStartTask({ results: [{ vocabItems: 3 }] }));
+    const { app, calls } = appWith(recordingStartTask({ results: [{ facts: 3 }] }));
     const res = await request(app).get("/api/workflows/ping").expect(200);
-    expect(res.body).toEqual({ taskRunId: "trn-fake-1", status: "completed", results: [{ vocabItems: 3 }] });
+    expect(res.body).toEqual({ taskRunId: "trn-fake-1", status: "completed", results: [{ facts: 3 }] });
     expect(calls[0]!.name).toBe("dbPing");
   });
 

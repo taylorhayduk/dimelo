@@ -9,7 +9,7 @@ A spoken English-to-Spanish trainer built on [Render Workflows](https://render.c
 | Path | What it is | Render service |
 | --- | --- | --- |
 | `apps/web` | Express 5 API and pages, Better Auth (email + password) | Web service |
-| `apps/workflows` | Workflow tasks (`dbPing`, `recordVocabFact`) | Workflow service |
+| `apps/workflows` | Workflow tasks (`dbPing`, `recordFacts`) | Workflow service |
 | `apps/site` | "How I built this" write-up (VitePress) | Static site |
 | `packages/corpus` | Vocab corpus generated from open frequency and Wiktionary data (no LLM) | – |
 | `packages/db` | SQL migrations and Postgres helpers (the database holds facts, not the corpus) | – |
@@ -43,7 +43,7 @@ npm run dev:web           # terminal 2: http://localhost:3000
 
 The dev Postgres listens on host port **54329**, not 5432, so it won't collide with a Postgres you already run (Homebrew, Postgres.app). To use another port, set `DIMELO_PG_PORT` in `.env` and change the port in `DATABASE_URL` to match.
 
-Open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordVocabFact` workflow run, and the run appends the fact to the ledger. **List facts** reads it back. **Workflow → DB ping** checks that a workflow run can reach Postgres.
+Open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordFacts` workflow run, and the run appends the fact to the ledger. **List facts** reads it back. **Workflow → DB ping** checks that a workflow run can reach Postgres.
 
 ## Run the tests
 
@@ -56,4 +56,4 @@ Tests use real Postgres (a fresh database per test file), run workflow tasks in-
 
 ## The ledger
 
-`vocab_facts` is append-only, enforced in Postgres: `UPDATE` and `TRUNCATE` are refused by a trigger, and `DELETE` only works in a transaction that runs `SET LOCAL dimelo.allow_ledger_delete = 'on'` (the "reset my ledger" path).
+`facts` holds one row per (attempt, item, skill) and knows nothing about the language: item ids like `es:vocab:casa:noun`, skills and error tags are validated in code against each corpus's `corpus.json`. It's append-only, enforced in Postgres: `UPDATE` and `TRUNCATE` are refused by a trigger, and `DELETE` only works in a transaction that runs `SET LOCAL dimelo.allow_ledger_delete = 'on'` (the "reset my ledger" path).

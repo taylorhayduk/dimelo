@@ -22,7 +22,7 @@ export interface DictEntry {
   senses: Sense[];
 }
 
-/** Hand-curated fixes, committed in data/curation.json. Every entry carries a reason. */
+/** Hand-curated fixes, committed in data/es/curation.json. Every entry carries a reason. */
 export interface Curation {
   /** Lemmas to drop, keyed "lemma/pos", with why. */
   exclude: Record<string, string>;
@@ -42,7 +42,7 @@ export interface BuildConfig {
 
 export type PartOfSpeech = "noun" | "verb" | "adjective" | "adverb" | "pronoun" | "determiner" | "preposition" | "conjunction" | "interjection";
 
-/** A vocab item as it is committed to data/vocab.v1.json. Loaded in code; never stored in Postgres. */
+/** A vocab item as it is committed to data/es/vocab.v1.json. Loaded in code; never stored in Postgres. */
 export interface VocabItem {
   id: string;
   type: "vocab";

@@ -99,9 +99,12 @@ export function buildCorpus(
   return { items, skipped };
 }
 
-/** "vocab:casa:noun". POS is part of the id because some lemmas are both, e.g. claro the adjective and the adverb. */
+/**
+ * "es:vocab:casa:noun": <corpus>:<kind>:<key>:<disambiguator>. POS is part of the id
+ * because some lemmas are both, e.g. claro the adjective and the adverb.
+ */
 export function vocabId(lemma: string, pos: string): string {
-  return `vocab:${lemma}:${pos}`;
+  return `es:vocab:${lemma}:${pos}`;
 }
 
 /** Two items clash when they share any English prompt ("to be" for ser and estar). */

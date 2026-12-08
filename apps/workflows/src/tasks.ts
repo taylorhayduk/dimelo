@@ -1,5 +1,5 @@
 import { task, type TaskContext } from "@renderinc/sdk/workflows";
-import { createPool, type VocabFactInput } from "@dimelo/db";
+import { createPool, type FactInput } from "@dimelo/db";
 import * as handlers from "./handlers.js";
 
 // One pool per task process, created lazily so importing this file needs no database.
@@ -25,12 +25,13 @@ export const dbPing = task(
 );
 
 /**
- * Append one vocab fact to the ledger. Takes small JSON args (IDs and short
- * strings), never audio: run arguments are capped at 4 MB.
+ * Append an attempt's facts to the ledger, after validating them against the
+ * corpus. Takes small JSON args (ids and short strings), never audio: run
+ * arguments are capped at 4 MB.
  */
-export const recordVocabFact = task(
-  { name: "recordVocabFact", timeoutSeconds: 30, retry: { maxRetries: 3, waitDurationMs: 500, backoffScaling: 2 } },
-  async function recordVocabFact(ctx: TaskContext, fact: VocabFactInput) {
-    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.recordVocabFact(db(), fact)) };
+export const recordFacts = task(
+  { name: "recordFacts", timeoutSeconds: 30, retry: { maxRetries: 3, waitDurationMs: 500, backoffScaling: 2 } },
+  async function recordFacts(ctx: TaskContext, facts: FactInput[]) {
+    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.recordFacts(db(), facts)) };
   },
 );

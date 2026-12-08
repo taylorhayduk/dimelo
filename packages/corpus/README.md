@@ -1,12 +1,12 @@
 # @dimelo/corpus
 
-The vocab corpus Dímelo drills: the 150 most frequent Spanish content words (nouns, verbs, adjectives, adverbs), each with English prompts, a priority, and common inflected forms. It's generated once from open data and committed as [`data/vocab.v1.json`](data/vocab.v1.json). No LLM, no API keys, no cost.
+The vocab corpus Dímelo drills: the 150 most frequent Spanish content words (nouns, verbs, adjectives, adverbs), each with English prompts, a priority, and common inflected forms. It's generated once from open data and committed as [`data/es/vocab.v1.json`](data/es/vocab.v1.json), next to the corpus manifest [`data/es/corpus.json`](data/es/corpus.json). No LLM, no API keys, no cost.
 
 ## How it's built
 
 ```
 frequency.csv (lemmatized OpenSubtitles counts) ─┐
-                                                 ├─> buildCorpus() ─> data/vocab.v1.json ─> import { vocab } from "@dimelo/corpus"
+                                                 ├─> buildCorpus() ─> data/es/vocab.v1.json ─> import { vocab } from "@dimelo/corpus"
 es-en.data (English Wiktionary, parsed)    ──────┤
 data/curation.json (hand fixes with reasons) ────┘
 ```
@@ -24,7 +24,7 @@ The output is deterministic: same sources and curation, byte-identical JSON.
 
 ```json
 {
-  "id": "vocab:casa:noun",
+  "id": "es:vocab:casa:noun",
   "type": "vocab",
   "lemma": "casa",
   "pos": "noun",
@@ -41,14 +41,14 @@ The output is deterministic: same sources and curation, byte-identical JSON.
 ## Commands
 
 ```bash
-npm run corpus:generate   # rebuild data/vocab.v1.json (downloads ~21 MB once into .cache/)
+npm run corpus:generate   # rebuild data/es/vocab.v1.json (downloads ~21 MB once into .cache/)
 npm run corpus:check      # exit 1 if the committed JSON doesn't match a fresh build (for CI)
 npm test -w @dimelo/corpus   # unit tests, offline, inline fixtures
 ```
 
 Sources are pinned to a commit and verified by SHA-256 before use, so a changed upstream file fails loudly instead of silently changing the corpus.
 
-To change the corpus, edit `data/curation.json` (or `DEFAULT_CONFIG` in `src/build.ts` for size and parts of speech), run `corpus:generate`, and review the JSON diff. There's no seed step: the corpus isn't stored in Postgres, and services import it directly. Facts keep the ids they were written with, so if an item leaves the corpus its old facts stay in the ledger; the fold should skip ids it doesn't know.
+To change the corpus, edit `data/es/curation.json` (or `DEFAULT_CONFIG` in `src/build.ts` for size and parts of speech), run `corpus:generate`, and review the JSON diff. There's no seed step: the corpus isn't stored in Postgres, and services import it directly. Facts keep the ids they were written with, so if an item leaves the corpus its old facts stay in the ledger; the fold should skip ids it doesn't know.
 
 ## Why not generate it with an LLM?
 

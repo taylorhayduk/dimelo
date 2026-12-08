@@ -1,9 +1,9 @@
 // Task bodies as plain functions, against a throwaway database. No SDK involved.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type pg from "pg";
-import { createPool, listVocabFacts } from "@dimelo/db";
-import { anyVocabItemId, createTestDatabase, insertUser, type TestDatabase } from "@dimelo/testkit";
-import { dbPing, recordVocabFact } from "../src/handlers.js";
+import { createPool, listFacts } from "@dimelo/db";
+import { anyVocabItemId, createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
+import { dbPing, recordFacts } from "../src/handlers.js";
 
 let tdb: TestDatabase;
 let pool: pg.Pool;
@@ -18,27 +18,42 @@ afterAll(async () => {
 });
 
 describe("handlers", () => {
-  it("dbPing reaches Postgres and reports the in-code corpus", async () => {
+  it("dbPing reaches Postgres and reports the in-code corpora", async () => {
     const res = await dbPing(pool);
     expect(res.facts).toBe(0);
-    expect(res.vocabItems).toBeGreaterThan(0);
+    expect(res.corpora.es.vocabItems).toBeGreaterThan(0);
     expect(res.now).toBeInstanceOf(Date);
   });
 
-  it("recordVocabFact appends exactly one fact", async () => {
+  it("recordFacts appends every fact of an attempt", async () => {
     const userId = await insertUser(pool);
-    const vocabItemId = await anyVocabItemId(pool);
-    const res = await recordVocabFact(pool, { userId, vocabItemId, correct: true, source: "spoken" });
+    const itemId = await anyVocabItemId();
+    const attemptId = crypto.randomUUID();
+    const res = await recordFacts(pool, [
+      factInput({ userId, attemptId, itemId, skill: "recall", correct: true, source: "spoken" }),
+      factInput({ userId, attemptId, itemId, skill: "agreement", correct: false, errorTags: ["es:gender:adj-agreement"] }),
+    ]);
     if (!res.recorded) throw new Error(res.reason);
-    const facts = await listVocabFacts(pool, userId);
-    expect(facts).toHaveLength(1);
-    expect(facts[0]).toMatchObject({ id: res.factId, vocabItemId, correct: true, source: "spoken" });
+    const facts = await listFacts(pool, userId);
+    expect(facts.map((f) => f.id)).toEqual(res.factIds);
+    expect(facts.map((f) => [f.skill, f.correct])).toEqual([["recall", true], ["agreement", false]]);
   });
 
-  it("recordVocabFact rejects an id that isn't in the corpus, without writing or throwing", async () => {
+  it.each([
+    ["an unknown item id", { itemId: "es:vocab:nope:noun" }, /Unknown item id/],
+    ["a skill the corpus doesn't declare", { skill: "telepathy" }, /Unknown skill "telepathy" for corpus es/],
+    ["an error tag outside the corpus categories", { errorTags: ["es:vibes:off"] }, /Bad error tag "es:vibes:off"/],
+    ["an error tag from another corpus", { errorTags: ["zh:gender:x"] }, /Bad error tag "zh:gender:x"/],
+  ])("recordFacts rejects %s without writing or throwing", async (_label, override, reason) => {
     const userId = await insertUser(pool);
-    const res = await recordVocabFact(pool, { userId, vocabItemId: "vocab:nope:noun", correct: true, source: "typed" });
-    expect(res).toEqual({ recorded: false, reason: 'Unknown vocab item id: "vocab:nope:noun"' });
-    expect(await listVocabFacts(pool, userId)).toHaveLength(0);
+    const good = factInput({ userId });
+    const res = await recordFacts(pool, [good, factInput({ userId, ...override })]);
+    expect(res.recorded).toBe(false);
+    if (!res.recorded) expect(res.reason).toMatch(reason);
+    expect(await listFacts(pool, userId)).toHaveLength(0); // the valid fact isn't written either
+  });
+
+  it("recordFacts rejects an empty attempt", async () => {
+    expect(await recordFacts(pool, [])).toEqual({ recorded: false, reason: "No facts to record." });
   });
 });

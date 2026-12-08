@@ -1,7 +1,7 @@
 /**
- * Builds data/vocab.v1.json from pinned open data. No LLM, no API keys, no cost.
+ * Builds data/es/vocab.v1.json from pinned open data. No LLM, no API keys, no cost.
  *
- *   npm run generate -w packages/corpus          # write data/vocab.v1.json
+ *   npm run generate -w packages/corpus          # write data/es/vocab.v1.json
  *   npm run generate -w packages/corpus -- --check   # fail if the committed file is stale (CI)
  *
  * Sources are downloaded once into .cache/ (gitignored) and verified by SHA-256,
@@ -17,7 +17,7 @@ import type { Curation } from "../src/types.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE = join(ROOT, ".cache");
-const OUT = join(ROOT, "data", "vocab.v1.json");
+const OUT = join(ROOT, "data", "es", "vocab.v1.json");
 
 // doozan/spanish_data, pinned. frequency.csv is lemmatized OpenSubtitles counts
 // (from hermitdave/FrequencyWords); es-en.data is parsed English Wiktionary.
@@ -48,7 +48,7 @@ async function load(src: { file: string; sha256: string }): Promise<string> {
 
 async function main() {
   const check = process.argv.includes("--check");
-  const curation: Curation = JSON.parse(readFileSync(join(ROOT, "data", "curation.json"), "utf8"));
+  const curation: Curation = JSON.parse(readFileSync(join(ROOT, "data", "es", "curation.json"), "utf8"));
 
   const rows = parseFrequencyCsv(await load(SOURCES.frequency));
   // Only parse dictionary entries for lemmas we could pick, which keeps memory small.
@@ -75,10 +75,10 @@ async function main() {
   if (check) {
     const current = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
     if (current !== json) {
-      console.error("data/vocab.v1.json is out of date. Run: npm run generate -w packages/corpus");
+      console.error("data/es/vocab.v1.json is out of date. Run: npm run generate -w packages/corpus");
       process.exit(1);
     }
-    console.log("data/vocab.v1.json is up to date");
+    console.log("data/es/vocab.v1.json is up to date");
     return;
   }
   writeFileSync(OUT, json);

@@ -10,7 +10,7 @@
   "count": 150,
   "items": [
     {
-      "id": "vocab:ser:verb",
+      "id": "es:vocab:ser:verb",
       "type": "vocab",
       "lemma": "ser",
       "pos": "verb",
@@ -33,7 +33,7 @@
       ]
     },
     {
-      "id": "vocab:estar:verb",
+      "id": "es:vocab:estar:verb",
       "type": "vocab",
       "lemma": "estar",
       "pos": "verb",
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "vocab:haber:verb",
+      "id": "es:vocab:haber:verb",
       "type": "vocab",
       "lemma": "haber",
       "pos": "verb",
@@ -81,7 +81,7 @@
       ]
     },
     {
-      "id": "vocab:tener:verb",
+      "id": "es:vocab:tener:verb",
       "type": "vocab",
       "lemma": "tener",
       "pos": "verb",
@@ -105,7 +105,7 @@
       ]
     },
     {
-      "id": "vocab:ir:verb",
+      "id": "es:vocab:ir:verb",
       "type": "vocab",
       "lemma": "ir",
       "pos": "verb",
@@ -128,7 +128,7 @@
       ]
     },
     {
-      "id": "vocab:hacer:verb",
+      "id": "es:vocab:hacer:verb",
       "type": "vocab",
       "lemma": "hacer",
       "pos": "verb",
@@ -153,7 +153,7 @@
       ]
     },
     {
-      "id": "vocab:poder:verb",
+      "id": "es:vocab:poder:verb",
       "type": "vocab",
       "lemma": "poder",
       "pos": "verb",
@@ -177,7 +177,7 @@
       ]
     },
     {
-      "id": "vocab:decir:verb",
+      "id": "es:vocab:decir:verb",
       "type": "vocab",
       "lemma": "decir",
       "pos": "verb",
@@ -202,7 +202,7 @@
       ]
     },
     {
-      "id": "vocab:querer:verb",
+      "id": "es:vocab:querer:verb",
       "type": "vocab",
       "lemma": "querer",
       "pos": "verb",
@@ -227,7 +227,7 @@
       ]
     },
     {
-      "id": "vocab:bien:adverb",
+      "id": "es:vocab:bien:adverb",
       "type": "vocab",
       "lemma": "bien",
       "pos": "adverb",
@@ -243,7 +243,7 @@
       "forms": []
     },
     {
-      "id": "vocab:más:adverb",
+      "id": "es:vocab:más:adverb",
       "type": "vocab",
       "lemma": "más",
       "pos": "adverb",
@@ -257,7 +257,7 @@
       "forms": []
     },
     {
-      "id": "vocab:ver:verb",
+      "id": "es:vocab:ver:verb",
       "type": "vocab",
       "lemma": "ver",
       "pos": "verb",
@@ -281,7 +281,7 @@
       ]
     },
     {
-      "id": "vocab:saber:verb",
+      "id": "es:vocab:saber:verb",
       "type": "vocab",
       "lemma": "saber",
       "pos": "verb",
@@ -290,8 +290,8 @@
         "to understand"
       ],
       "ambiguousWith": [
-        "vocab:conocer:verb",
-        "vocab:entender:verb"
+        "es:vocab:conocer:verb",
+        "es:vocab:entender:verb"
       ],
       "rank": 13,
       "priority": 49,
@@ -308,7 +308,7 @@
       ]
     },
     {
-      "id": "vocab:aquí:adverb",
+      "id": "es:vocab:aquí:adverb",
       "type": "vocab",
       "lemma": "aquí",
       "pos": "adverb",
@@ -324,7 +324,7 @@
       ]
     },
     {
-      "id": "vocab:creer:verb",
+      "id": "es:vocab:creer:verb",
       "type": "vocab",
       "lemma": "creer",
       "pos": "verb",
@@ -347,7 +347,7 @@
       ]
     },
     {
-      "id": "vocab:ya:adverb",
+      "id": "es:vocab:ya:adverb",
       "type": "vocab",
       "lemma": "ya",
       "pos": "adverb",
@@ -357,8 +357,8 @@
         "yet"
       ],
       "ambiguousWith": [
-        "vocab:ahora:adverb",
-        "vocab:aún:adverb"
+        "es:vocab:ahora:adverb",
+        "es:vocab:aún:adverb"
       ],
       "rank": 16,
       "priority": 42,
@@ -366,7 +366,7 @@
       "forms": []
     },
     {
-      "id": "vocab:dar:verb",
+      "id": "es:vocab:dar:verb",
       "type": "vocab",
       "lemma": "dar",
       "pos": "verb",
@@ -390,7 +390,7 @@
       ]
     },
     {
-      "id": "vocab:deber:verb",
+      "id": "es:vocab:deber:verb",
       "type": "vocab",
       "lemma": "deber",
       "pos": "verb",
@@ -415,7 +415,7 @@
       ]
     },
     {
-      "id": "vocab:mucho:adverb",
+      "id": "es:vocab:mucho:adverb",
       "type": "vocab",
       "lemma": "mucho",
       "pos": "adverb",
@@ -433,7 +433,7 @@
       ]
     },
     {
-      "id": "vocab:así:adverb",
+      "id": "es:vocab:así:adverb",
       "type": "vocab",
       "lemma": "así",
       "pos": "adverb",
@@ -451,7 +451,7 @@
       ]
     },
     {
-      "id": "vocab:ahora:adverb",
+      "id": "es:vocab:ahora:adverb",
       "type": "vocab",
       "lemma": "ahora",
       "pos": "adverb",
@@ -459,7 +459,7 @@
         "now"
       ],
       "ambiguousWith": [
-        "vocab:ya:adverb"
+        "es:vocab:ya:adverb"
       ],
       "rank": 21,
       "priority": 39,
@@ -467,7 +467,7 @@
       "forms": []
     },
     {
-      "id": "vocab:vez:noun",
+      "id": "es:vocab:vez:noun",
       "type": "vocab",
       "lemma": "vez",
       "pos": "noun",
@@ -477,7 +477,7 @@
         "instance"
       ],
       "ambiguousWith": [
-        "vocab:tiempo:noun"
+        "es:vocab:tiempo:noun"
       ],
       "rank": 22,
       "priority": 38,
@@ -487,7 +487,7 @@
       ]
     },
     {
-      "id": "vocab:dejar:verb",
+      "id": "es:vocab:dejar:verb",
       "type": "vocab",
       "lemma": "dejar",
       "pos": "verb",
@@ -495,7 +495,7 @@
         "to leave"
       ],
       "ambiguousWith": [
-        "vocab:salir:verb"
+        "es:vocab:salir:verb"
       ],
       "rank": 23,
       "priority": 37,
@@ -512,7 +512,7 @@
       ]
     },
     {
-      "id": "vocab:hablar:verb",
+      "id": "es:vocab:hablar:verb",
       "type": "vocab",
       "lemma": "hablar",
       "pos": "verb",
@@ -537,7 +537,7 @@
       ]
     },
     {
-      "id": "vocab:pasar:verb",
+      "id": "es:vocab:pasar:verb",
       "type": "vocab",
       "lemma": "pasar",
       "pos": "verb",
@@ -562,7 +562,7 @@
       ]
     },
     {
-      "id": "vocab:cómo:adverb",
+      "id": "es:vocab:cómo:adverb",
       "type": "vocab",
       "lemma": "cómo",
       "pos": "adverb",
@@ -576,7 +576,7 @@
       "forms": []
     },
     {
-      "id": "vocab:solo:adverb",
+      "id": "es:vocab:solo:adverb",
       "type": "vocab",
       "lemma": "solo",
       "pos": "adverb",
@@ -586,7 +586,7 @@
         "just"
       ],
       "ambiguousWith": [
-        "vocab:único:adjective"
+        "es:vocab:único:adjective"
       ],
       "rank": 27,
       "priority": 32,
@@ -596,7 +596,7 @@
       ]
     },
     {
-      "id": "vocab:sentir:verb",
+      "id": "es:vocab:sentir:verb",
       "type": "vocab",
       "lemma": "sentir",
       "pos": "verb",
@@ -619,7 +619,7 @@
       ]
     },
     {
-      "id": "vocab:pensar:verb",
+      "id": "es:vocab:pensar:verb",
       "type": "vocab",
       "lemma": "pensar",
       "pos": "verb",
@@ -643,7 +643,7 @@
       ]
     },
     {
-      "id": "vocab:esperar:verb",
+      "id": "es:vocab:esperar:verb",
       "type": "vocab",
       "lemma": "esperar",
       "pos": "verb",
@@ -668,7 +668,7 @@
       ]
     },
     {
-      "id": "vocab:día:noun",
+      "id": "es:vocab:día:noun",
       "type": "vocab",
       "lemma": "día",
       "pos": "noun",
@@ -685,7 +685,7 @@
       ]
     },
     {
-      "id": "vocab:año:noun",
+      "id": "es:vocab:año:noun",
       "type": "vocab",
       "lemma": "año",
       "pos": "noun",
@@ -702,7 +702,7 @@
       ]
     },
     {
-      "id": "vocab:padre:noun",
+      "id": "es:vocab:padre:noun",
       "type": "vocab",
       "lemma": "padre",
       "pos": "noun",
@@ -720,7 +720,7 @@
       ]
     },
     {
-      "id": "vocab:venir:verb",
+      "id": "es:vocab:venir:verb",
       "type": "vocab",
       "lemma": "venir",
       "pos": "verb",
@@ -743,7 +743,7 @@
       ]
     },
     {
-      "id": "vocab:gracias:noun",
+      "id": "es:vocab:gracias:noun",
       "type": "vocab",
       "lemma": "gracias",
       "pos": "noun",
@@ -758,7 +758,7 @@
       "forms": []
     },
     {
-      "id": "vocab:cosa:noun",
+      "id": "es:vocab:cosa:noun",
       "type": "vocab",
       "lemma": "cosa",
       "pos": "noun",
@@ -775,7 +775,7 @@
       ]
     },
     {
-      "id": "vocab:señor:noun",
+      "id": "es:vocab:señor:noun",
       "type": "vocab",
       "lemma": "señor",
       "pos": "noun",
@@ -796,7 +796,7 @@
       ]
     },
     {
-      "id": "vocab:mirar:verb",
+      "id": "es:vocab:mirar:verb",
       "type": "vocab",
       "lemma": "mirar",
       "pos": "verb",
@@ -819,7 +819,7 @@
       ]
     },
     {
-      "id": "vocab:hombre:noun",
+      "id": "es:vocab:hombre:noun",
       "type": "vocab",
       "lemma": "hombre",
       "pos": "noun",
@@ -836,7 +836,7 @@
       ]
     },
     {
-      "id": "vocab:tiempo:noun",
+      "id": "es:vocab:tiempo:noun",
       "type": "vocab",
       "lemma": "tiempo",
       "pos": "noun",
@@ -845,7 +845,7 @@
         "time"
       ],
       "ambiguousWith": [
-        "vocab:vez:noun"
+        "es:vocab:vez:noun"
       ],
       "rank": 40,
       "priority": 27,
@@ -855,7 +855,7 @@
       ]
     },
     {
-      "id": "vocab:también:adverb",
+      "id": "es:vocab:también:adverb",
       "type": "vocab",
       "lemma": "también",
       "pos": "adverb",
@@ -873,7 +873,7 @@
       ]
     },
     {
-      "id": "vocab:mismo:adjective",
+      "id": "es:vocab:mismo:adjective",
       "type": "vocab",
       "lemma": "mismo",
       "pos": "adjective",
@@ -893,7 +893,7 @@
       ]
     },
     {
-      "id": "vocab:necesitar:verb",
+      "id": "es:vocab:necesitar:verb",
       "type": "vocab",
       "lemma": "necesitar",
       "pos": "verb",
@@ -915,7 +915,7 @@
       ]
     },
     {
-      "id": "vocab:casa:noun",
+      "id": "es:vocab:casa:noun",
       "type": "vocab",
       "lemma": "casa",
       "pos": "noun",
@@ -932,7 +932,7 @@
       ]
     },
     {
-      "id": "vocab:llevar:verb",
+      "id": "es:vocab:llevar:verb",
       "type": "vocab",
       "lemma": "llevar",
       "pos": "verb",
@@ -942,7 +942,7 @@
         "to wear"
       ],
       "ambiguousWith": [
-        "vocab:tomar:verb"
+        "es:vocab:tomar:verb"
       ],
       "rank": 45,
       "priority": 26,
@@ -959,7 +959,7 @@
       ]
     },
     {
-      "id": "vocab:tan:adverb",
+      "id": "es:vocab:tan:adverb",
       "type": "vocab",
       "lemma": "tan",
       "pos": "adverb",
@@ -974,7 +974,7 @@
       "forms": []
     },
     {
-      "id": "vocab:entonces:adverb",
+      "id": "es:vocab:entonces:adverb",
       "type": "vocab",
       "lemma": "entonces",
       "pos": "adverb",
@@ -984,8 +984,8 @@
         "thereupon"
       ],
       "ambiguousWith": [
-        "vocab:después:adverb",
-        "vocab:luego:adverb"
+        "es:vocab:después:adverb",
+        "es:vocab:luego:adverb"
       ],
       "rank": 47,
       "priority": 26,
@@ -993,7 +993,7 @@
       "forms": []
     },
     {
-      "id": "vocab:encontrar:verb",
+      "id": "es:vocab:encontrar:verb",
       "type": "vocab",
       "lemma": "encontrar",
       "pos": "verb",
@@ -1017,7 +1017,7 @@
       ]
     },
     {
-      "id": "vocab:volver:verb",
+      "id": "es:vocab:volver:verb",
       "type": "vocab",
       "lemma": "volver",
       "pos": "verb",
@@ -1042,7 +1042,7 @@
       ]
     },
     {
-      "id": "vocab:llamar:verb",
+      "id": "es:vocab:llamar:verb",
       "type": "vocab",
       "lemma": "llamar",
       "pos": "verb",
@@ -1066,7 +1066,7 @@
       ]
     },
     {
-      "id": "vocab:parecer:verb",
+      "id": "es:vocab:parecer:verb",
       "type": "vocab",
       "lemma": "parecer",
       "pos": "verb",
@@ -1090,7 +1090,7 @@
       ]
     },
     {
-      "id": "vocab:nuevo:adjective",
+      "id": "es:vocab:nuevo:adjective",
       "type": "vocab",
       "lemma": "nuevo",
       "pos": "adjective",
@@ -1108,7 +1108,7 @@
       ]
     },
     {
-      "id": "vocab:mejor:adjective",
+      "id": "es:vocab:mejor:adjective",
       "type": "vocab",
       "lemma": "mejor",
       "pos": "adjective",
@@ -1124,7 +1124,7 @@
       ]
     },
     {
-      "id": "vocab:primero:adjective",
+      "id": "es:vocab:primero:adjective",
       "type": "vocab",
       "lemma": "primero",
       "pos": "adjective",
@@ -1144,7 +1144,7 @@
       ]
     },
     {
-      "id": "vocab:verdad:noun",
+      "id": "es:vocab:verdad:noun",
       "type": "vocab",
       "lemma": "verdad",
       "pos": "noun",
@@ -1159,7 +1159,7 @@
       "forms": []
     },
     {
-      "id": "vocab:vida:noun",
+      "id": "es:vocab:vida:noun",
       "type": "vocab",
       "lemma": "vida",
       "pos": "noun",
@@ -1176,7 +1176,7 @@
       ]
     },
     {
-      "id": "vocab:nunca:adverb",
+      "id": "es:vocab:nunca:adverb",
       "type": "vocab",
       "lemma": "nunca",
       "pos": "adverb",
@@ -1190,7 +1190,7 @@
       "forms": []
     },
     {
-      "id": "vocab:tomar:verb",
+      "id": "es:vocab:tomar:verb",
       "type": "vocab",
       "lemma": "tomar",
       "pos": "verb",
@@ -1198,7 +1198,7 @@
         "to take"
       ],
       "ambiguousWith": [
-        "vocab:llevar:verb"
+        "es:vocab:llevar:verb"
       ],
       "rank": 58,
       "priority": 23,
@@ -1215,7 +1215,7 @@
       ]
     },
     {
-      "id": "vocab:quedar:verb",
+      "id": "es:vocab:quedar:verb",
       "type": "vocab",
       "lemma": "quedar",
       "pos": "verb",
@@ -1240,7 +1240,7 @@
       ]
     },
     {
-      "id": "vocab:grande:adjective",
+      "id": "es:vocab:grande:adjective",
       "type": "vocab",
       "lemma": "grande",
       "pos": "adjective",
@@ -1258,7 +1258,7 @@
       ]
     },
     {
-      "id": "vocab:llegar:verb",
+      "id": "es:vocab:llegar:verb",
       "type": "vocab",
       "lemma": "llegar",
       "pos": "verb",
@@ -1282,7 +1282,7 @@
       ]
     },
     {
-      "id": "vocab:chico:noun",
+      "id": "es:vocab:chico:noun",
       "type": "vocab",
       "lemma": "chico",
       "pos": "noun",
@@ -1292,7 +1292,7 @@
         "kid"
       ],
       "ambiguousWith": [
-        "vocab:niño:noun"
+        "es:vocab:niño:noun"
       ],
       "rank": 62,
       "priority": 22,
@@ -1304,7 +1304,7 @@
       ]
     },
     {
-      "id": "vocab:poner:verb",
+      "id": "es:vocab:poner:verb",
       "type": "vocab",
       "lemma": "poner",
       "pos": "verb",
@@ -1328,7 +1328,7 @@
       ]
     },
     {
-      "id": "vocab:oír:verb",
+      "id": "es:vocab:oír:verb",
       "type": "vocab",
       "lemma": "oír",
       "pos": "verb",
@@ -1351,7 +1351,7 @@
       ]
     },
     {
-      "id": "vocab:noche:noun",
+      "id": "es:vocab:noche:noun",
       "type": "vocab",
       "lemma": "noche",
       "pos": "noun",
@@ -1368,7 +1368,7 @@
       ]
     },
     {
-      "id": "vocab:hijo:noun",
+      "id": "es:vocab:hijo:noun",
       "type": "vocab",
       "lemma": "hijo",
       "pos": "noun",
@@ -1387,7 +1387,7 @@
       ]
     },
     {
-      "id": "vocab:dónde:adverb",
+      "id": "es:vocab:dónde:adverb",
       "type": "vocab",
       "lemma": "dónde",
       "pos": "adverb",
@@ -1402,7 +1402,7 @@
       "forms": []
     },
     {
-      "id": "vocab:salir:verb",
+      "id": "es:vocab:salir:verb",
       "type": "vocab",
       "lemma": "salir",
       "pos": "verb",
@@ -1412,7 +1412,7 @@
         "to depart"
       ],
       "ambiguousWith": [
-        "vocab:dejar:verb"
+        "es:vocab:dejar:verb"
       ],
       "rank": 68,
       "priority": 21,
@@ -1429,7 +1429,7 @@
       ]
     },
     {
-      "id": "vocab:favor:noun",
+      "id": "es:vocab:favor:noun",
       "type": "vocab",
       "lemma": "favor",
       "pos": "noun",
@@ -1445,7 +1445,7 @@
       "forms": []
     },
     {
-      "id": "vocab:gustar:verb",
+      "id": "es:vocab:gustar:verb",
       "type": "vocab",
       "lemma": "gustar",
       "pos": "verb",
@@ -1469,7 +1469,7 @@
       ]
     },
     {
-      "id": "vocab:seguir:verb",
+      "id": "es:vocab:seguir:verb",
       "type": "vocab",
       "lemma": "seguir",
       "pos": "verb",
@@ -1492,7 +1492,7 @@
       ]
     },
     {
-      "id": "vocab:amigo:noun",
+      "id": "es:vocab:amigo:noun",
       "type": "vocab",
       "lemma": "amigo",
       "pos": "noun",
@@ -1511,7 +1511,7 @@
       ]
     },
     {
-      "id": "vocab:siempre:adverb",
+      "id": "es:vocab:siempre:adverb",
       "type": "vocab",
       "lemma": "siempre",
       "pos": "adverb",
@@ -1525,7 +1525,7 @@
       "forms": []
     },
     {
-      "id": "vocab:hecho:noun",
+      "id": "es:vocab:hecho:noun",
       "type": "vocab",
       "lemma": "hecho",
       "pos": "noun",
@@ -1542,7 +1542,7 @@
       ]
     },
     {
-      "id": "vocab:papá:noun",
+      "id": "es:vocab:papá:noun",
       "type": "vocab",
       "lemma": "papá",
       "pos": "noun",
@@ -1557,7 +1557,7 @@
       "forms": []
     },
     {
-      "id": "vocab:antes:adverb",
+      "id": "es:vocab:antes:adverb",
       "type": "vocab",
       "lemma": "antes",
       "pos": "adverb",
@@ -1573,7 +1573,7 @@
       "forms": []
     },
     {
-      "id": "vocab:conocer:verb",
+      "id": "es:vocab:conocer:verb",
       "type": "vocab",
       "lemma": "conocer",
       "pos": "verb",
@@ -1583,7 +1583,7 @@
         "to be acquainted with"
       ],
       "ambiguousWith": [
-        "vocab:saber:verb"
+        "es:vocab:saber:verb"
       ],
       "rank": 77,
       "priority": 18,
@@ -1600,7 +1600,7 @@
       ]
     },
     {
-      "id": "vocab:poco:adverb",
+      "id": "es:vocab:poco:adverb",
       "type": "vocab",
       "lemma": "poco",
       "pos": "adverb",
@@ -1608,7 +1608,7 @@
         "little"
       ],
       "ambiguousWith": [
-        "vocab:pequeño:adjective"
+        "es:vocab:pequeño:adjective"
       ],
       "rank": 78,
       "priority": 18,
@@ -1616,7 +1616,7 @@
       "forms": []
     },
     {
-      "id": "vocab:ahí:adverb",
+      "id": "es:vocab:ahí:adverb",
       "type": "vocab",
       "lemma": "ahí",
       "pos": "adverb",
@@ -1624,7 +1624,7 @@
         "there"
       ],
       "ambiguousWith": [
-        "vocab:allí:adverb"
+        "es:vocab:allí:adverb"
       ],
       "rank": 79,
       "priority": 17,
@@ -1634,7 +1634,7 @@
       ]
     },
     {
-      "id": "vocab:trabajo:noun",
+      "id": "es:vocab:trabajo:noun",
       "type": "vocab",
       "lemma": "trabajo",
       "pos": "noun",
@@ -1652,7 +1652,7 @@
       ]
     },
     {
-      "id": "vocab:mujer:noun",
+      "id": "es:vocab:mujer:noun",
       "type": "vocab",
       "lemma": "mujer",
       "pos": "noun",
@@ -1669,7 +1669,7 @@
       ]
     },
     {
-      "id": "vocab:después:adverb",
+      "id": "es:vocab:después:adverb",
       "type": "vocab",
       "lemma": "después",
       "pos": "adverb",
@@ -1679,7 +1679,7 @@
         "next"
       ],
       "ambiguousWith": [
-        "vocab:entonces:adverb"
+        "es:vocab:entonces:adverb"
       ],
       "rank": 82,
       "priority": 16,
@@ -1689,7 +1689,7 @@
       ]
     },
     {
-      "id": "vocab:parte:noun",
+      "id": "es:vocab:parte:noun",
       "type": "vocab",
       "lemma": "parte",
       "pos": "noun",
@@ -1708,7 +1708,7 @@
       ]
     },
     {
-      "id": "vocab:acuerdo:noun",
+      "id": "es:vocab:acuerdo:noun",
       "type": "vocab",
       "lemma": "acuerdo",
       "pos": "noun",
@@ -1725,7 +1725,7 @@
       ]
     },
     {
-      "id": "vocab:escuchar:verb",
+      "id": "es:vocab:escuchar:verb",
       "type": "vocab",
       "lemma": "escuchar",
       "pos": "verb",
@@ -1749,7 +1749,7 @@
       ]
     },
     {
-      "id": "vocab:momento:noun",
+      "id": "es:vocab:momento:noun",
       "type": "vocab",
       "lemma": "momento",
       "pos": "noun",
@@ -1767,7 +1767,7 @@
       ]
     },
     {
-      "id": "vocab:matar:verb",
+      "id": "es:vocab:matar:verb",
       "type": "vocab",
       "lemma": "matar",
       "pos": "verb",
@@ -1791,7 +1791,7 @@
       ]
     },
     {
-      "id": "vocab:seguro:adjective",
+      "id": "es:vocab:seguro:adjective",
       "type": "vocab",
       "lemma": "seguro",
       "pos": "adjective",
@@ -1810,7 +1810,7 @@
       ]
     },
     {
-      "id": "vocab:mundo:noun",
+      "id": "es:vocab:mundo:noun",
       "type": "vocab",
       "lemma": "mundo",
       "pos": "noun",
@@ -1828,7 +1828,7 @@
       ]
     },
     {
-      "id": "vocab:gente:noun",
+      "id": "es:vocab:gente:noun",
       "type": "vocab",
       "lemma": "gente",
       "pos": "noun",
@@ -1845,7 +1845,7 @@
       ]
     },
     {
-      "id": "vocab:niño:noun",
+      "id": "es:vocab:niño:noun",
       "type": "vocab",
       "lemma": "niño",
       "pos": "noun",
@@ -1855,7 +1855,7 @@
         "boy"
       ],
       "ambiguousWith": [
-        "vocab:chico:noun"
+        "es:vocab:chico:noun"
       ],
       "rank": 91,
       "priority": 13,
@@ -1867,7 +1867,7 @@
       ]
     },
     {
-      "id": "vocab:hora:noun",
+      "id": "es:vocab:hora:noun",
       "type": "vocab",
       "lemma": "hora",
       "pos": "noun",
@@ -1884,7 +1884,7 @@
       ]
     },
     {
-      "id": "vocab:buscar:verb",
+      "id": "es:vocab:buscar:verb",
       "type": "vocab",
       "lemma": "buscar",
       "pos": "verb",
@@ -1909,7 +1909,7 @@
       ]
     },
     {
-      "id": "vocab:problema:noun",
+      "id": "es:vocab:problema:noun",
       "type": "vocab",
       "lemma": "problema",
       "pos": "noun",
@@ -1928,7 +1928,7 @@
       ]
     },
     {
-      "id": "vocab:lugar:noun",
+      "id": "es:vocab:lugar:noun",
       "type": "vocab",
       "lemma": "lugar",
       "pos": "noun",
@@ -1945,7 +1945,7 @@
       ]
     },
     {
-      "id": "vocab:ayudar:verb",
+      "id": "es:vocab:ayudar:verb",
       "type": "vocab",
       "lemma": "ayudar",
       "pos": "verb",
@@ -1968,7 +1968,7 @@
       ]
     },
     {
-      "id": "vocab:perder:verb",
+      "id": "es:vocab:perder:verb",
       "type": "vocab",
       "lemma": "perder",
       "pos": "verb",
@@ -1991,7 +1991,7 @@
       ]
     },
     {
-      "id": "vocab:persona:noun",
+      "id": "es:vocab:persona:noun",
       "type": "vocab",
       "lemma": "persona",
       "pos": "noun",
@@ -2008,7 +2008,7 @@
       ]
     },
     {
-      "id": "vocab:tipo:noun",
+      "id": "es:vocab:tipo:noun",
       "type": "vocab",
       "lemma": "tipo",
       "pos": "noun",
@@ -2027,7 +2027,7 @@
       ]
     },
     {
-      "id": "vocab:claro:adjective",
+      "id": "es:vocab:claro:adjective",
       "type": "vocab",
       "lemma": "claro",
       "pos": "adjective",
@@ -2045,7 +2045,7 @@
       ]
     },
     {
-      "id": "vocab:entender:verb",
+      "id": "es:vocab:entender:verb",
       "type": "vocab",
       "lemma": "entender",
       "pos": "verb",
@@ -2054,7 +2054,7 @@
         "to fathom"
       ],
       "ambiguousWith": [
-        "vocab:saber:verb"
+        "es:vocab:saber:verb"
       ],
       "rank": 101,
       "priority": 11,
@@ -2071,7 +2071,7 @@
       ]
     },
     {
-      "id": "vocab:menos:adverb",
+      "id": "es:vocab:menos:adverb",
       "type": "vocab",
       "lemma": "menos",
       "pos": "adverb",
@@ -2085,7 +2085,7 @@
       "forms": []
     },
     {
-      "id": "vocab:fuera:adverb",
+      "id": "es:vocab:fuera:adverb",
       "type": "vocab",
       "lemma": "fuera",
       "pos": "adverb",
@@ -2100,7 +2100,7 @@
       "forms": []
     },
     {
-      "id": "vocab:acabar:verb",
+      "id": "es:vocab:acabar:verb",
       "type": "vocab",
       "lemma": "acabar",
       "pos": "verb",
@@ -2109,7 +2109,7 @@
         "to end"
       ],
       "ambiguousWith": [
-        "vocab:terminar:verb"
+        "es:vocab:terminar:verb"
       ],
       "rank": 104,
       "priority": 11,
@@ -2126,7 +2126,7 @@
       ]
     },
     {
-      "id": "vocab:tratar:verb",
+      "id": "es:vocab:tratar:verb",
       "type": "vocab",
       "lemma": "tratar",
       "pos": "verb",
@@ -2151,7 +2151,7 @@
       ]
     },
     {
-      "id": "vocab:último:adjective",
+      "id": "es:vocab:último:adjective",
       "type": "vocab",
       "lemma": "último",
       "pos": "adjective",
@@ -2171,7 +2171,7 @@
       ]
     },
     {
-      "id": "vocab:trabajar:verb",
+      "id": "es:vocab:trabajar:verb",
       "type": "vocab",
       "lemma": "trabajar",
       "pos": "verb",
@@ -2194,7 +2194,7 @@
       ]
     },
     {
-      "id": "vocab:morir:verb",
+      "id": "es:vocab:morir:verb",
       "type": "vocab",
       "lemma": "morir",
       "pos": "verb",
@@ -2217,7 +2217,7 @@
       ]
     },
     {
-      "id": "vocab:dinero:noun",
+      "id": "es:vocab:dinero:noun",
       "type": "vocab",
       "lemma": "dinero",
       "pos": "noun",
@@ -2232,7 +2232,7 @@
       "forms": []
     },
     {
-      "id": "vocab:mañana:noun",
+      "id": "es:vocab:mañana:noun",
       "type": "vocab",
       "lemma": "mañana",
       "pos": "noun",
@@ -2249,7 +2249,7 @@
       ]
     },
     {
-      "id": "vocab:hermano:noun",
+      "id": "es:vocab:hermano:noun",
       "type": "vocab",
       "lemma": "hermano",
       "pos": "noun",
@@ -2268,7 +2268,7 @@
       ]
     },
     {
-      "id": "vocab:vivir:verb",
+      "id": "es:vocab:vivir:verb",
       "type": "vocab",
       "lemma": "vivir",
       "pos": "verb",
@@ -2292,7 +2292,7 @@
       ]
     },
     {
-      "id": "vocab:valer:verb",
+      "id": "es:vocab:valer:verb",
       "type": "vocab",
       "lemma": "valer",
       "pos": "verb",
@@ -2311,7 +2311,7 @@
       ]
     },
     {
-      "id": "vocab:allí:adverb",
+      "id": "es:vocab:allí:adverb",
       "type": "vocab",
       "lemma": "allí",
       "pos": "adverb",
@@ -2319,7 +2319,7 @@
         "there"
       ],
       "ambiguousWith": [
-        "vocab:ahí:adverb"
+        "es:vocab:ahí:adverb"
       ],
       "rank": 114,
       "priority": 8,
@@ -2329,7 +2329,7 @@
       ]
     },
     {
-      "id": "vocab:hoy:adverb",
+      "id": "es:vocab:hoy:adverb",
       "type": "vocab",
       "lemma": "hoy",
       "pos": "adverb",
@@ -2343,7 +2343,7 @@
       "forms": []
     },
     {
-      "id": "vocab:luego:adverb",
+      "id": "es:vocab:luego:adverb",
       "type": "vocab",
       "lemma": "luego",
       "pos": "adverb",
@@ -2351,7 +2351,7 @@
         "then"
       ],
       "ambiguousWith": [
-        "vocab:entonces:adverb"
+        "es:vocab:entonces:adverb"
       ],
       "rank": 116,
       "priority": 8,
@@ -2359,7 +2359,7 @@
       "forms": []
     },
     {
-      "id": "vocab:mano:noun",
+      "id": "es:vocab:mano:noun",
       "type": "vocab",
       "lemma": "mano",
       "pos": "noun",
@@ -2376,7 +2376,7 @@
       ]
     },
     {
-      "id": "vocab:tanto:adverb",
+      "id": "es:vocab:tanto:adverb",
       "type": "vocab",
       "lemma": "tanto",
       "pos": "adverb",
@@ -2392,7 +2392,7 @@
       "forms": []
     },
     {
-      "id": "vocab:quizá:adverb",
+      "id": "es:vocab:quizá:adverb",
       "type": "vocab",
       "lemma": "quizá",
       "pos": "adverb",
@@ -2409,7 +2409,7 @@
       ]
     },
     {
-      "id": "vocab:caso:noun",
+      "id": "es:vocab:caso:noun",
       "type": "vocab",
       "lemma": "caso",
       "pos": "noun",
@@ -2426,7 +2426,7 @@
       ]
     },
     {
-      "id": "vocab:nombre:noun",
+      "id": "es:vocab:nombre:noun",
       "type": "vocab",
       "lemma": "nombre",
       "pos": "noun",
@@ -2443,7 +2443,7 @@
       ]
     },
     {
-      "id": "vocab:entrar:verb",
+      "id": "es:vocab:entrar:verb",
       "type": "vocab",
       "lemma": "entrar",
       "pos": "verb",
@@ -2468,7 +2468,7 @@
       ]
     },
     {
-      "id": "vocab:forma:noun",
+      "id": "es:vocab:forma:noun",
       "type": "vocab",
       "lemma": "forma",
       "pos": "noun",
@@ -2487,7 +2487,7 @@
       ]
     },
     {
-      "id": "vocab:empezar:verb",
+      "id": "es:vocab:empezar:verb",
       "type": "vocab",
       "lemma": "empezar",
       "pos": "verb",
@@ -2512,7 +2512,7 @@
       ]
     },
     {
-      "id": "vocab:conseguir:verb",
+      "id": "es:vocab:conseguir:verb",
       "type": "vocab",
       "lemma": "conseguir",
       "pos": "verb",
@@ -2537,7 +2537,7 @@
       ]
     },
     {
-      "id": "vocab:pedir:verb",
+      "id": "es:vocab:pedir:verb",
       "type": "vocab",
       "lemma": "pedir",
       "pos": "verb",
@@ -2562,7 +2562,7 @@
       ]
     },
     {
-      "id": "vocab:intentar:verb",
+      "id": "es:vocab:intentar:verb",
       "type": "vocab",
       "lemma": "intentar",
       "pos": "verb",
@@ -2586,7 +2586,7 @@
       ]
     },
     {
-      "id": "vocab:traer:verb",
+      "id": "es:vocab:traer:verb",
       "type": "vocab",
       "lemma": "traer",
       "pos": "verb",
@@ -2609,7 +2609,7 @@
       ]
     },
     {
-      "id": "vocab:pequeño:adjective",
+      "id": "es:vocab:pequeño:adjective",
       "type": "vocab",
       "lemma": "pequeño",
       "pos": "adjective",
@@ -2618,7 +2618,7 @@
         "little"
       ],
       "ambiguousWith": [
-        "vocab:poco:adverb"
+        "es:vocab:poco:adverb"
       ],
       "rank": 129,
       "priority": 4,
@@ -2630,7 +2630,7 @@
       ]
     },
     {
-      "id": "vocab:importar:verb",
+      "id": "es:vocab:importar:verb",
       "type": "vocab",
       "lemma": "importar",
       "pos": "verb",
@@ -2652,7 +2652,7 @@
       ]
     },
     {
-      "id": "vocab:aún:adverb",
+      "id": "es:vocab:aún:adverb",
       "type": "vocab",
       "lemma": "aún",
       "pos": "adverb",
@@ -2661,7 +2661,7 @@
         "yet"
       ],
       "ambiguousWith": [
-        "vocab:ya:adverb"
+        "es:vocab:ya:adverb"
       ],
       "rank": 131,
       "priority": 4,
@@ -2669,7 +2669,7 @@
       "forms": []
     },
     {
-      "id": "vocab:cuenta:noun",
+      "id": "es:vocab:cuenta:noun",
       "type": "vocab",
       "lemma": "cuenta",
       "pos": "noun",
@@ -2688,7 +2688,7 @@
       ]
     },
     {
-      "id": "vocab:razón:noun",
+      "id": "es:vocab:razón:noun",
       "type": "vocab",
       "lemma": "razón",
       "pos": "noun",
@@ -2706,7 +2706,7 @@
       ]
     },
     {
-      "id": "vocab:preguntar:verb",
+      "id": "es:vocab:preguntar:verb",
       "type": "vocab",
       "lemma": "preguntar",
       "pos": "verb",
@@ -2729,7 +2729,7 @@
       ]
     },
     {
-      "id": "vocab:terminar:verb",
+      "id": "es:vocab:terminar:verb",
       "type": "vocab",
       "lemma": "terminar",
       "pos": "verb",
@@ -2739,7 +2739,7 @@
         "to terminate"
       ],
       "ambiguousWith": [
-        "vocab:acabar:verb"
+        "es:vocab:acabar:verb"
       ],
       "rank": 135,
       "priority": 3,
@@ -2756,7 +2756,7 @@
       ]
     },
     {
-      "id": "vocab:idea:noun",
+      "id": "es:vocab:idea:noun",
       "type": "vocab",
       "lemma": "idea",
       "pos": "noun",
@@ -2773,7 +2773,7 @@
       ]
     },
     {
-      "id": "vocab:bueno:adjective",
+      "id": "es:vocab:bueno:adjective",
       "type": "vocab",
       "lemma": "bueno",
       "pos": "adjective",
@@ -2789,7 +2789,7 @@
       ]
     },
     {
-      "id": "vocab:único:adjective",
+      "id": "es:vocab:único:adjective",
       "type": "vocab",
       "lemma": "único",
       "pos": "adjective",
@@ -2799,7 +2799,7 @@
         "sole"
       ],
       "ambiguousWith": [
-        "vocab:solo:adverb"
+        "es:vocab:solo:adverb"
       ],
       "rank": 138,
       "priority": 3,
@@ -2811,7 +2811,7 @@
       ]
     },
     {
-      "id": "vocab:mal:adverb",
+      "id": "es:vocab:mal:adverb",
       "type": "vocab",
       "lemma": "mal",
       "pos": "adverb",
@@ -2827,7 +2827,7 @@
       "forms": []
     },
     {
-      "id": "vocab:suponer:verb",
+      "id": "es:vocab:suponer:verb",
       "type": "vocab",
       "lemma": "suponer",
       "pos": "verb",
@@ -2851,7 +2851,7 @@
       ]
     },
     {
-      "id": "vocab:muerto:adjective",
+      "id": "es:vocab:muerto:adjective",
       "type": "vocab",
       "lemma": "muerto",
       "pos": "adjective",
@@ -2869,7 +2869,7 @@
       ]
     },
     {
-      "id": "vocab:pasado:noun",
+      "id": "es:vocab:pasado:noun",
       "type": "vocab",
       "lemma": "pasado",
       "pos": "noun",
@@ -2884,7 +2884,7 @@
       "forms": []
     },
     {
-      "id": "vocab:recordar:verb",
+      "id": "es:vocab:recordar:verb",
       "type": "vocab",
       "lemma": "recordar",
       "pos": "verb",
@@ -2908,7 +2908,7 @@
       ]
     },
     {
-      "id": "vocab:semana:noun",
+      "id": "es:vocab:semana:noun",
       "type": "vocab",
       "lemma": "semana",
       "pos": "noun",
@@ -2925,7 +2925,7 @@
       ]
     },
     {
-      "id": "vocab:cierto:adjective",
+      "id": "es:vocab:cierto:adjective",
       "type": "vocab",
       "lemma": "cierto",
       "pos": "adjective",
@@ -2942,7 +2942,7 @@
       ]
     },
     {
-      "id": "vocab:tarde:adverb",
+      "id": "es:vocab:tarde:adverb",
       "type": "vocab",
       "lemma": "tarde",
       "pos": "adverb",
@@ -2956,7 +2956,7 @@
       "forms": []
     },
     {
-      "id": "vocab:segundo:adjective",
+      "id": "es:vocab:segundo:adjective",
       "type": "vocab",
       "lemma": "segundo",
       "pos": "adjective",
@@ -2973,7 +2973,7 @@
       ]
     },
     {
-      "id": "vocab:cambiar:verb",
+      "id": "es:vocab:cambiar:verb",
       "type": "vocab",
       "lemma": "cambiar",
       "pos": "verb",
@@ -2998,7 +2998,7 @@
       ]
     },
     {
-      "id": "vocab:familia:noun",
+      "id": "es:vocab:familia:noun",
       "type": "vocab",
       "lemma": "familia",
       "pos": "noun",
@@ -3015,7 +3015,7 @@
       ]
     },
     {
-      "id": "vocab:usar:verb",
+      "id": "es:vocab:usar:verb",
       "type": "vocab",
       "lemma": "usar",
       "pos": "verb",

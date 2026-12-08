@@ -1,7 +1,8 @@
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import type pg from "pg";
-import { listVocabFacts, resetVocabFacts } from "@dimelo/db";
-import { corpusVersion, isVocabItemId, vocab } from "@dimelo/corpus";
+import { randomUUID } from "node:crypto";
+import { listFacts, resetFacts, type FactInput } from "@dimelo/db";
+import { corpora, corpusOf, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
 import { WorkflowsUnreachableError, type startTask as StartTask } from "./workflows.js";
 
 export type SessionUser = { id: string; email?: string; name?: string };
@@ -48,31 +49,37 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
 
   // The corpus is versioned JSON loaded in code, not a table.
   app.get("/api/vocab", (_req, res) => {
-    res.json({ version: corpusVersion, items: vocab });
+    const { manifest, vocab } = corpora[DEFAULT_CORPUS];
+    res.json({ corpus: manifest.id, version: manifest.version, items: vocab });
   });
 
   // Record a correct/incorrect use of a word. The web service doesn't write the ledger
   // itself: it hands the fact to a workflow run and returns 202 right away.
   app.post("/api/facts", requireUser, async (req, res) => {
-    const { vocabItemId, correct, answer, prompt } = req.body ?? {};
-    if (typeof vocabItemId !== "string" || typeof correct !== "boolean") {
-      return void res.status(400).json({ error: "Body needs vocabItemId (string) and correct (boolean)." });
+    const { itemId, skill = "recall", correct, errorTags = [], answer, prompt } = req.body ?? {};
+    if (typeof itemId !== "string" || typeof correct !== "boolean") {
+      return void res.status(400).json({ error: "Body needs itemId (string) and correct (boolean)." });
     }
-    if (!isVocabItemId(vocabItemId)) {
-      return void res.status(400).json({ error: `Unknown vocab item id: ${vocabItemId}` });
-    }
-    const run = await startTask("recordVocabFact", [
-      { userId: (req as Authed).user.id, vocabItemId, correct, source: "typed", answer, prompt },
-    ]);
-    res.status(202).json({ taskRunId: run.taskRunId });
+    const problem = validateFact({ itemId, skill, errorTags });
+    if (problem) return void res.status(400).json({ error: problem });
+
+    // A hand-recorded attempt with one fact. The grader will write several per attempt.
+    const attemptId = randomUUID();
+    const fact: FactInput = {
+      userId: (req as Authed).user.id, attemptId, itemId, skill, correct, errorTags,
+      corpusVersion: corpora[corpusOf(itemId)].manifest.version,
+      source: "typed", grader: "manual", answer, prompt,
+    };
+    const run = await startTask("recordFacts", [[fact]]);
+    res.status(202).json({ taskRunId: run.taskRunId, attemptId });
   });
 
   app.get("/api/facts", requireUser, async (req, res) => {
-    res.json(await listVocabFacts(pool, (req as Authed).user.id));
+    res.json(await listFacts(pool, (req as Authed).user.id));
   });
 
   app.post("/api/ledger/reset", requireUser, async (req, res) => {
-    res.json({ deleted: await resetVocabFacts(pool, (req as Authed).user.id) });
+    res.json({ deleted: await resetFacts(pool, (req as Authed).user.id) });
   });
 
   // Round trip web -> workflow run -> Postgres -> web. Used to check connectivity.

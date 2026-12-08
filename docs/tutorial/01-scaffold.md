@@ -23,11 +23,11 @@ A workflow service is a Node process that registers tasks with the Render SDK. E
 ```ts
 import { task, type TaskContext } from "@renderinc/sdk/workflows";
 
-export const recordVocabFact = task(
-  { name: "recordVocabFact", timeoutSeconds: 30,
+export const recordFacts = task(
+  { name: "recordFacts", timeoutSeconds: 30,
     retry: { maxRetries: 3, waitDurationMs: 500, backoffScaling: 2 } },
-  async function recordVocabFact(ctx: TaskContext, fact: VocabFactInput) {
-    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.recordVocabFact(db(), fact)) };
+  async function recordFacts(ctx: TaskContext, facts: FactInput[]) {
+    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.recordFacts(db(), facts)) };
   },
 );
 ```
@@ -45,7 +45,7 @@ The web service starts runs through the SDK client, naming the task as `<workflo
 ```ts
 import { Render } from "@renderinc/sdk";
 
-const run = await new Render().workflows.startTask("dimelo-workflows/recordVocabFact", [fact]);
+const run = await new Render().workflows.startTask("dimelo-workflows/recordFacts", [facts]);
 ```
 
 Locally, set `RENDER_USE_LOCAL_DEV=true` and the client talks to the dev server on `localhost:8120` instead of Render's API.
@@ -74,7 +74,7 @@ npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
 npm run dev:web           # terminal 2: http://localhost:3000
 ```
 
-**Expected result:** open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordVocabFact` run, the run appends a fact, and **List facts** shows it. **Workflow → DB ping** proves a run can reach Postgres.
+**Expected result:** open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordFacts` run, the run appends a fact, and **List facts** shows it. **Workflow → DB ping** proves a run can reach Postgres.
 
 <Screenshot name="local-dev-three-terminals" caption="Postgres, the web service, and render workflows dev side by side" />
 
