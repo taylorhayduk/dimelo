@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import {
-  countAttempts, createAttempt, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
+  countAttempts, createAttempt, markCorrectionSeen, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
   resetFacts, type Attempt, type AttemptCard, type FactInput,
 } from "@dimelo/db";
 import {
@@ -208,6 +208,15 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
 
     const flowRunId = await startGrading(pool, startFlow, attempt);
     res.status(202).json({ attemptId: attempt.id, flowRunId, status: "pending" });
+  });
+
+  // "Got it" on a correction card: the learner read the right answer for this
+  // attempt. Appends a correction_seen event (once); the retest is the page's job.
+  app.post("/api/attempts/:id/seen", requireUser, async (req, res) => {
+    const id = String(req.params.id);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return void res.status(404).json({ error: "No such attempt." });
+    const ok = await markCorrectionSeen(pool, (req as Authed).user.id, id);
+    res.status(ok ? 201 : 200).json({ recorded: ok });
   });
 
   // Grade the caller's failed answers again, from what they saved (typed text or

@@ -73,7 +73,7 @@ export type Attempt = {
   gradedAt: Date | null;
 };
 
-export type AttemptEventKind = "run_started" | "transcribed" | "graded" | "failed";
+export type AttemptEventKind = "run_started" | "transcribed" | "graded" | "failed" | "correction_seen";
 
 // The attempt row plus its latest event of each kind. Status comes from the
 // deciding event: 'graded' if there is one (at most one: a unique index), else the
@@ -189,6 +189,21 @@ export async function markGraded(
 /** This run couldn't grade it. The answer stays and can be graded again (see listRegradable). Does nothing once graded. */
 export async function markFailed(db: pg.Pool, id: string, error: string): Promise<void> {
   await appendEvent(db, id, "failed", { error: error.slice(0, 500) });
+}
+
+/**
+ * "Got it" on the correction for one of the user's attempts. The only event that may
+ * follow a grade; once per attempt. Returns false for someone else's attempt, an
+ * unknown id, or a repeat.
+ */
+export async function markCorrectionSeen(db: pg.Pool, userId: string, attemptId: string): Promise<boolean> {
+  const res = await db.query(
+    `INSERT INTO attempt_events (attempt_id, kind)
+     SELECT id, 'correction_seen' FROM attempts WHERE id = $1 AND user_id = $2
+     ON CONFLICT (attempt_id) WHERE kind = 'correction_seen' DO NOTHING`,
+    [attemptId, userId],
+  );
+  return res.rowCount === 1;
 }
 
 /**

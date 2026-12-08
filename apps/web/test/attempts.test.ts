@@ -46,8 +46,9 @@ describe("GET /js/session.js", () => {
     const mod = await import(`data:text/javascript;base64,${Buffer.from(res.text).toString("base64")}`);
     let s = mod.startSession([{ itemId: "a", kind: "probe" }, { itemId: "b", kind: "learn" }]);
     s = mod.reduce(s, { type: "skipped", seq: 0 });
+    expect(mod.current(s)).toMatchObject({ itemId: "a", correction: { of: 0 } });
+    s = mod.reduce(s, { type: "acknowledged", seq: mod.current(s).seq });
     expect(mod.current(s)).toMatchObject({ itemId: "b" });
-    expect(s.notices).toHaveLength(1);
   });
 });
 
@@ -111,6 +112,21 @@ describe("POST /api/attempts", () => {
     expect(calls.at(-1)).toMatchObject({ name: "gradeAnswer", args: [res.body.attemptId] });
     await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId: "es:vocab:casa:noun", outcome: "maybe" }).expect(400);
     await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId: "es:vocab:casa:noun", answer: "x", latencyMs: -4 }).expect(400);
+  });
+
+  it("records \"Got it\" on a correction once, after the grade, and only for your own attempt", async () => {
+    const userId = await insertUser(pool);
+    const other = await insertUser(pool);
+    const { app } = appWith();
+    const { body } = await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId: "es:vocab:casa:noun", answer: "perro" }).expect(202);
+    await markGraded(pool, body.attemptId, { correct: false, feedback: "Different word.", grader: "fake@1" });
+    await request(app).post(`/api/attempts/${body.attemptId}/seen`).set("x-test-user", other).expect(200, { recorded: false });
+    await request(app).post(`/api/attempts/${body.attemptId}/seen`).set("x-test-user", userId).expect(201, { recorded: true });
+    await request(app).post(`/api/attempts/${body.attemptId}/seen`).set("x-test-user", userId).expect(200, { recorded: false });
+    await request(app).post("/api/attempts/nope/seen").set("x-test-user", userId).expect(404);
+    const { rows } = await pool.query("SELECT kind FROM attempt_events WHERE attempt_id = $1 ORDER BY id", [body.attemptId]);
+    expect(rows.map((r) => r.kind)).toEqual(["run_started", "graded", "correction_seen"]);
+    expect(await getAttempt(pool, body.attemptId)).toMatchObject({ status: "graded", correct: false });
   });
 
   it("refuses unknown cards, empty clips and anonymous callers", async () => {
