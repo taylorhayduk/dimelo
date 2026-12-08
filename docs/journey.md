@@ -176,3 +176,7 @@ There's no open CEFR-graded Spanish word list we can ship, so levels come from f
 A second adapter reads kaikki.org's Wiktextract dumps, which cover every Wiktionary language in one format, and folds subtitle word forms into lemmas through Wiktionary's own form-of links. It carries pinyin, vowelled Arabic and Arabic roots, and is unit-tested on Mandarin and Arabic fixtures. I didn't build real Mandarin or Arabic corpora yet: kaikki.org is blocked from my sandboxed build environment (another friction-log entry for agents in sandboxes), and Taylor chose Spanish only for now.
 
 Scaling up exposed new noise: English loanwords from subtitles (`house`, `baby`), slang Wiktionary doesn't tag, and fixed phrases (`embargo` is almost always `sin embargo`). Those are 15 more `curation.json` entries, each with a reason.
+
+### Grammar, written by hand
+
+No open, license-clean grammar inventory exists for Spanish, so the 240 grammar points (A1 to C1) are written in our own words, with the Instituto Cervantes *Plan Curricular* as the reference for scope and level. Taylor chose to have them written in this chat rather than pay for an API batch. They went in one level per commit, each item with a one-line rule, an example, prerequisites, skills and grader error tags, and a data test refuses any item whose prerequisite is unknown or sits at a later level. The corpus README has the coverage table against the curriculum's sections.

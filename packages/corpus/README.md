@@ -1,6 +1,6 @@
 # @dimelo/corpus
 
-What Dímelo teaches, as versioned JSON in the repo. One folder per language under `data/`, each with a manifest (`corpus.json`), hand fixes (`curation.json`) and generated item files. Today that's Spanish: **8,000 vocab lemmas from A1 to C1**, built from open data with no LLM, no API keys and no cost. Grammar is next (see [Grammar](#grammar-not-built-yet)).
+What Dímelo teaches, as versioned JSON in the repo. One folder per language under `data/`, each with a manifest (`corpus.json`), hand fixes (`curation.json`) and generated item files. Today that's Spanish: **8,000 vocab lemmas from A1 to C1**, built from open data with no LLM, no API keys and no cost. Plus **240 grammar points from A1 to C1**, written by hand (see [Grammar](#grammar)).
 
 ## How vocab is built
 
@@ -55,18 +55,36 @@ npm run test:corpus                     # unit tests, offline, inline fixtures
 
 There's no seed step: the corpus isn't stored in Postgres, and services import it. Facts keep the ids they were written with, so if an item leaves the corpus its old facts stay in the ledger; the fold should skip ids it doesn't know.
 
-## Grammar (not built yet)
+## Grammar
 
-No open, machine-readable, license-clean grammar inventory exists for Spanish. The plan:
-
-- **Topic list.** Use the Instituto Cervantes *Plan Curricular* (PCIC) grammar inventory as the reference for what belongs at each level. It's free to read but copyrighted, so items are written in our own words and cite the PCIC section (for example `PCIC 9.1.2`) rather than copying it.
-- **Items.** About 200 to 300 points from A1 to C1, each shaped like:
+[`data/es/gram.v1.json`](data/es/gram.v1.json) holds **240 Spanish grammar points** (A1 46, A2 49, B1 52, B2 48, C1 45), written by hand in our own words. The Instituto Cervantes *Plan Curricular* (PCIC) grammar inventory is the reference for scope and level. PCIC is free to read but copyrighted, so nothing is copied from it; each item cites the PCIC section it falls under.
 
 ```json
-{"id":"es:gram:ser-estar-location","type":"gram","level":"A1","title":"estar for where things are","rule":"Use estar, not ser, to say where something or someone is.","examples":[{"es":"El libro está en la mesa.","en":"The book is on the table."}],"prerequisites":["es:vocab:estar:verb"],"skills":["choice"],"errorTags":["es:lexical:ser-for-estar"],"refs":["PCIC 9.1.2"]}
+{"id":"es:gram:hay-existence","type":"gram","level":"A1","title":"hay for 'there is / there are'","rule":"Use hay (never changes) to say something exists; use estar for where a specific thing is.","examples":[{"es":"Hay un banco cerca. El banco está allí.","en":"There's a bank nearby. The bank is there."}],"prerequisites":["es:vocab:haber:verb","es:gram:estar-location-state"],"skills":["choice"],"errorTags":["es:lexical:estar-for-hay"],"refs":["PCIC Gramática: El verbo"]}
 ```
 
-- **Drafting.** A one-off, cached, batched LLM pass expands the topic list into items, a person reviews them, and the JSON is committed. It is never regenerated at build time.
+`test/data.test.ts` checks every item: unique ids, a declared level, at least one example, skills and error-tag categories from `corpus.json`, and prerequisites that exist at the same or an earlier level.
+
+### Coverage against the PCIC grammar inventory (A1 to C1)
+
+| PCIC section | Coverage | Notes |
+| --- | --- | --- |
+| Noun, adjective, article | Covered | Gender, number, tricky and meaning-changing genders, agreement, position, shortened forms, comparison, word-building suffixes and prefixes, generic and omitted articles, neuter *lo*. |
+| Demonstratives, possessives | Covered, merged | One point each for demonstratives (*esto/eso* folded in), short and long possessives. |
+| Quantifiers | Covered | Numbers, ordinals, indefinites and negatives, *todo*, collectives. Fractions and percentages are only touched on. |
+| Pronouns | Covered | Subject, object, double object, position, every use of *se*, *leísmo*, *vos*. |
+| Adverbs | Partly, merged | *-mente*, frequency, *muy/mucho*, *bien/mal*. Most adverbial phrases are in the discourse-marker points instead. |
+| Verb (tenses and moods) | Covered | Every indicative and subjunctive tense to C1, imperatives, conditionals, *-se* forms, and recognising the future subjunctive. Conjugation is taught by pattern, not verb by verb: specific irregular forms live in each vocab item's `forms`. |
+| Verb phrases (periphrases) | Covered | Phase, aspect, obligation and probability phrases. |
+| Prepositional phrases | Covered | *por/para* (3 points), verbs with fixed prepositions, formal prepositions. Not every verb–preposition pair. |
+| Simple sentence | Covered | Negation, questions, word order and focus, passives, impersonals, exclamations, punctuation. |
+| Coordination | Covered | *y/e*, *o/u*, *pero/sino*, *ni*. |
+| Subordination | Covered | Mood in noun clauses, relatives, and time, cause, purpose, condition, concession, result, comparison and manner clauses, reported speech. |
+| Discourse markers | Included, though PCIC files them under discourse rather than grammar | Spoken and written connectors at B1 to C1. |
+
+Left out on purpose: C2; the separate PCIC inventories for pronunciation, spelling (beyond accents and punctuation), language functions and pragmatics; and exhaustive lists (every irregular verb, every verb–preposition pair), which the vocab corpus and the grader handle better than one card each. PCIC splits grammar far more finely than 240 points, so small neighbouring points are merged into one teaching point.
+
+The levels and section labels are the author's reading of PCIC, not a line-by-line check. A review by a Spanish teacher is the right next step before calling it authoritative.
 
 ## Known limits
 
