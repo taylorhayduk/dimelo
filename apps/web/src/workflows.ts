@@ -23,9 +23,19 @@ export async function startTask(name: string, args: unknown[], attempts = 5) {
  * second one, so the backoff below can't grade an answer twice.
  */
 export async function startFlow(name: string, args: unknown[], opts: { idempotencyKey?: string } = {}, attempts = 5) {
+  // `render workflows dev` runs tasks but not flows yet, so locally start the task
+  // twin that runs the same steps inline (apps/workflows/src/tasks.ts).
+  const twin = LOCAL_TWINS[name];
+  if (process.env.RENDER_USE_LOCAL_DEV === "true" && twin) {
+    const run = await startTask(twin, args, attempts);
+    return { flowRunId: run.taskRunId };
+  }
   const run = await withBackoff(() => render().workflows.startFlow(`${slug}/${name}`, args, opts), attempts);
   return { flowRunId: run.id };
 }
+
+/** Flows and the task that stands in for each under `render workflows dev`. */
+const LOCAL_TWINS: Record<string, string> = { gradeAnswer: "gradeAnswerLocal" };
 
 async function withBackoff<T>(start: () => Promise<T>, attempts: number): Promise<T> {
   for (let i = 0; ; i++) {

@@ -3,17 +3,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const sdkStartTask = vi.fn();
+const sdkStartFlow = vi.fn();
 vi.mock("@renderinc/sdk", () => ({
   Render: class {
-    workflows = { startTask: sdkStartTask };
+    workflows = { startTask: sdkStartTask, startFlow: sdkStartFlow };
   },
 }));
 
-const { startTask, WorkflowsUnreachableError } = await import("../src/workflows.js");
+const { startFlow, startTask, WorkflowsUnreachableError } = await import("../src/workflows.js");
 const rateLimited = Object.assign(new Error("Too Many Requests"), { status: 429 });
 
 beforeEach(() => {
   sdkStartTask.mockReset();
+  sdkStartFlow.mockReset();
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -52,5 +54,24 @@ describe("startTask", () => {
   it("turns 'fetch failed' into WorkflowsUnreachableError", async () => {
     sdkStartTask.mockRejectedValue(new TypeError("fetch failed"));
     await expect(startTask("dbPing", [])).rejects.toBeInstanceOf(WorkflowsUnreachableError);
+  });
+});
+
+describe("startFlow", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("starts the flow with an idempotency key and returns its run id", async () => {
+    vi.stubEnv("RENDER_USE_LOCAL_DEV", "false");
+    sdkStartFlow.mockResolvedValue({ id: "frn-1", status: "pending" });
+    await expect(startFlow("gradeAnswer", ["a1"], { idempotencyKey: "a1" })).resolves.toEqual({ flowRunId: "frn-1" });
+    expect(sdkStartFlow).toHaveBeenCalledWith("dimelo-workflows/gradeAnswer", ["a1"], { idempotencyKey: "a1" });
+  });
+
+  it("starts the task twin under render workflows dev, which doesn't run flows", async () => {
+    vi.stubEnv("RENDER_USE_LOCAL_DEV", "true");
+    sdkStartTask.mockResolvedValue({ taskRunId: "trn-9" });
+    await expect(startFlow("gradeAnswer", ["a1"])).resolves.toEqual({ flowRunId: "trn-9" });
+    expect(sdkStartTask).toHaveBeenCalledWith("dimelo-workflows/gradeAnswerLocal", ["a1"]);
+    expect(sdkStartFlow).not.toHaveBeenCalled();
   });
 });

@@ -100,3 +100,20 @@ describe("gradeAnswer flow", () => {
     expect((await getAttempt(pool, dead.id))!.status).toBe("failed");
   });
 });
+
+describe("gradeAnswerLocal (the flow's twin for render workflows dev)", () => {
+  it("runs the same steps inline and retries a step per its policy", async () => {
+    const { inlineFlowContext } = await import("../src/inline.js");
+    let tries = 0;
+    const ctx = inlineFlowContext("trn-x");
+    expect(await ctx.step("s", () => (++tries < 3 ? Promise.reject(new Error("flaky")) : { at: new Date(0) }), { retry: { maxRetries: 2, waitDurationMs: 1 } }))
+      .toEqual({ at: "1970-01-01T00:00:00.000Z" });
+    await expect(ctx.step("s", () => { throw new Error("dead"); }, { retry: { maxRetries: 1, waitDurationMs: 1 } })).rejects.toThrow(/dead/);
+
+    const userId = await insertUser(pool);
+    const a = await createAttempt(pool, { userId, kind: "placement", cardId: s.id, card, source: "typed", typedAnswer: s.es });
+    const { fakeTaskContext } = await import("@dimelo/testkit");
+    const res = await tasks.gradeAnswerLocal.func(fakeTaskContext({ taskRunId: "trn-local" }).ctx, a.id);
+    expect(res).toMatchObject({ flowRunId: "trn-local", correct: true, recorded: true });
+  });
+});
