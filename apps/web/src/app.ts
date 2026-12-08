@@ -3,6 +3,7 @@ import type pg from "pg";
 import { randomUUID } from "node:crypto";
 import { listFacts, resetFacts, type FactInput } from "@dimelo/db";
 import { corpora, corpusOf, DEFAULT_CORPUS, LEVELS, validateFact, type Level } from "@dimelo/corpus";
+import { corpusMap, demoFacts, progressFor } from "./progress.js";
 import { WorkflowsUnreachableError, type startTask as StartTask } from "./workflows.js";
 
 export type SessionUser = { id: string; email?: string; name?: string };
@@ -87,6 +88,20 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
     };
     const run = await startTask("recordFacts", [[fact]]);
     res.status(202).json({ taskRunId: run.taskRunId, attemptId });
+  });
+
+  // The static half of the progress page: every word and grammar point, once. Cacheable.
+  app.get("/api/corpus/map", (_req, res) => {
+    res.set("Cache-Control", "public, max-age=3600").json(corpusMap);
+  });
+
+  // The user's half: fold their facts into levels and estimates. ?demo=1 folds a
+  // simulated learner instead (no sign-in, nothing stored), for the demo and screenshots.
+  app.get("/api/progress", async (req, res, next) => {
+    if (req.query.demo !== undefined) return void res.json({ demo: true, ...progressFor(demoFacts()) });
+    next();
+  }, requireUser, async (req, res) => {
+    res.json({ demo: false, ...progressFor(await listFacts(pool, (req as Authed).user.id)) });
   });
 
   app.get("/api/facts", requireUser, async (req, res) => {
