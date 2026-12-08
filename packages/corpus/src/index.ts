@@ -80,3 +80,29 @@ export function validateFact(f: FactShape): string | null {
   }
   return null;
 }
+
+/** What a card shows: the English to say in the target language, plus a hint when English alone is ambiguous. */
+export interface CardPrompt {
+  itemId: string;
+  /** English the learner translates out loud. */
+  prompt: string;
+  hint?: string;
+  /** What a correct answer looks like, for the "whoops" notice and the review. */
+  answer: string;
+}
+
+/**
+ * The plain prompt for an item, no LLM: a vocab item's first English gloss, or a
+ * grammar point's first example. The nightly generateCards run can replace these
+ * with model-written sentences later; the scheduler doesn't care.
+ */
+export function cardPrompt(itemId: string): CardPrompt | undefined {
+  const item = getItem(itemId);
+  if (!item) return undefined;
+  if (item.type === "vocab") {
+    // Gender stays out of the hint: getting it right is part of the answer.
+    return { itemId, prompt: item.en[0], hint: item.ambiguousWith.length ? item.pos : undefined, answer: item.lemma };
+  }
+  const ex = item.examples[0];
+  return { itemId, prompt: ex?.en ?? item.title, hint: item.title, answer: ex?.es ?? item.rule };
+}

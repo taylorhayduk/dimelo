@@ -1,6 +1,6 @@
 // Checks the committed corpus data itself, so a hand edit can't ship a broken item.
 import { strict as assert } from "node:assert";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { corpora, getItem } from "../src/index.js";
 import { LEVELS } from "../src/types.js";
 
@@ -44,3 +44,16 @@ for (const [id, corpus] of Object.entries(corpora)) {
     });
   });
 }
+
+describe("cardPrompt", () => {
+  it("prompts every item in English, with an answer", async () => {
+    const { cardPrompt, vocab, grammar } = await import("../src/index.js");
+    for (const i of [...vocab, ...grammar]) {
+      const p = cardPrompt(i.id)!;
+      expect(p.prompt, i.id).toBeTruthy();
+      expect(p.answer, i.id).toBeTruthy();
+    }
+    expect(cardPrompt("es:vocab:nope:noun")).toBeUndefined();
+  });
+});
+
