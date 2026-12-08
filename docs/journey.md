@@ -318,3 +318,18 @@ Two changes:
 
 The simulation grew two learners far from the middle (a beginner at about 1,100 words and an advanced learner at about 6,100) and 25-word samples. Mean error across all 41 scenarios: 295 words with no level, 240 with the right placement level, and 402 when the placement is one level too high. That last case is the cost of trusting the placement: it washes out with more answers, as a test checks (1,000 answers from an advanced learner told "A2" land within 400 words of the unanchored estimate). `scripts/placement-estimates.ts` prints the before and after for every placement level.
 
+
+## 2026-12-08: Real graders, without letting them fix your Spanish
+
+The fake provider got real siblings. The research is in [Speech and grading providers](./providers.md); the short version is that every option costs well under a cent per answer, so the choice came down to one question: will the transcript say what the learner *actually* said?
+
+Speech recognizers and audio LLMs lean toward fluent text. Fillers are easy to keep (most vendors have a flag), but nobody offers a flag for "don't turn *la problema* into *el problema*", and nobody publishes a test of it. Worse, a model that hears the clip *and* knows the expected answer tends to hear the expected answer. So the default real setup splits the job:
+
+1. **Transcribe blind.** The transcriber gets the audio and a "write exactly what you hear, mistakes included" instruction, never the card. A test fails if the answer key ever leaks into that request.
+2. **Grade from text.** A cheap model compares the transcript with the card and returns facts as strict JSON: one check per card item, with `slot`, `expected`, `produced`, UD `features`, `confusedWith` and `confidence` for the AI-ready ledger. A reply that skips an item is refused (a missing fact is not a correct fact); bad tags or ids are dropped.
+
+`AI_PROVIDER=gemini` does both halves with one key. `gemini-audio` does it in one call, for comparison. `custom` mixes halves: Groq Whisper or OpenAI `gpt-transcribe` to listen, Claude Haiku or OpenAI to grade. The fake provider stays the default, so a fresh fork still deploys with no keys.
+
+**Guards.** Every paid call checks the day's spend in a new `ai_usage` table before it runs and records its cost after; past `AI_DAILY_BUDGET_USD` (default $1) grading fails with a message saying so. Output tokens and clip size are capped per call. Unknown models are priced high on purpose, so the guard errs toward stopping.
+
+**Tests** run every adapter against recorded replies: what we send (blind prompt, schema, caps, no key in error messages) and how we read the answer. No test touches the network. The first live call, and a fixture set of deliberately wrong answers to compare listeners, waits for an API key.

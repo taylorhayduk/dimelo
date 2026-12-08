@@ -46,6 +46,7 @@ export default withMermaid(
             { text: 'Friction log', link: '/friction-log' },
             { text: 'Testing', link: '/testing' },
             { text: 'Ledger design', link: '/ledger-design' },
+            { text: 'Speech and grading providers', link: '/providers' },
           ],
         },
       ],
