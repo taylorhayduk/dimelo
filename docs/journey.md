@@ -129,3 +129,9 @@ Until today the corpus was a `vocab_items` table, filled by a seed script, with 
 **The trade-off.** Without a foreign key, the database can't stop a fact pointing at an id that later leaves the corpus. That's acceptable here: facts are history, and the fold just skips ids it doesn't know.
 
 I edited migration `002` in place and deleted `003` instead of adding a "drop table" migration, because nothing has been deployed yet and a fresh fork shouldn't create a table only to drop it. An existing local database needs a reset: `docker compose down -v && npm run db:setup`.
+
+## 2026-12-08: `render: command not found`
+
+The next step on my Mac, `npm run dev:workflows`, failed with `sh: render: command not found`. Fair enough: I'd never installed the Render CLI on this machine. But nothing on the path I'd followed (the npm SDK, its README, the start of the Workflows local-dev docs) made it obvious that local workflow dev needs a separate binary, or that it has to be 2.35.0 or newer. That's friction log #6.
+
+Fixes: the README and tutorial step 1 now list the CLI as a prerequisite, with the install command for each OS from the CLI docs (`brew install render` on macOS). `npm run dev:workflows` now runs `scripts/check-render-cli.mjs` first. That script prints those install steps if `render` is missing, or an upgrade command if the version is older than 2.35.0, instead of a bare shell error.

@@ -17,7 +17,21 @@ A spoken English-to-Spanish trainer built on [Render Workflows](https://render.c
 
 ## Run it locally
 
-You need Node 22+, Docker, and the [Render CLI](https://render.com/docs/cli) 2.35.0 or later.
+### Prerequisites
+
+- Node 22 or later
+- Docker (for the dev Postgres)
+- The [Render CLI](https://render.com/docs/cli), version **2.35.0 or later**. `render workflows dev` is the only way to run workflow tasks locally.
+
+  ```bash
+  brew update && brew install render        # macOS
+  winget install render.cli                 # Windows
+  curl -fsSL https://raw.githubusercontent.com/render-oss/cli/refs/heads/main/bin/install.sh | sh   # Linux
+  ```
+
+  `npm run dev:workflows` checks for it first and prints these steps if it's missing or too old.
+
+### Start everything
 
 ```bash
 cp .env.example .env

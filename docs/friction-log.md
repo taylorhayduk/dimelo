@@ -88,3 +88,26 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Suggested fix:** check the token lazily on the first request, or document constructing the client on first use.
 
 **Workaround in this repo:** `apps/web/src/workflows.ts` creates the client on first use.
+
+## 6. The CLI docs don't say Workflows local dev needs CLI 2.35.0+, or how to check your version
+
+- **Area:** docs, [CLI](https://render.com/docs/cli) vs. [Workflows local development](https://render.com/docs/workflows)
+- **Status:** reproduced (first run on a fresh Mac: `sh: render: command not found`)
+
+**Steps to reproduce**
+
+1. Start from the Workflows docs or the TypeScript SDK README, install `@renderinc/sdk` from npm, and follow "Run the Local Task Server": `render workflows dev -- npm start`.
+2. On a machine without the Render CLI, the command fails with `render: command not found`.
+3. Open the CLI page to install it.
+
+**Expected:** the SDK README and the top of the Workflows local-dev section say up front that local dev needs the Render CLI, with an install command and the minimum version. The CLI page shows how to check the installed version.
+
+**Actual:**
+
+- The SDK README shows `render workflows dev` with no install step and no version. A developer coming from npm has no reason to expect a separate binary.
+- The Workflows docs say to confirm version 2.35.0 or later with `render --version`, but the CLI page never mentions 2.35.0. It also doesn't document `render --version`: it says to run `render` with no arguments to confirm the install.
+- So someone with an older CLI from an earlier project has no signal to upgrade until a `workflows` subcommand fails.
+
+**Suggested fix:** add a one-line prerequisite with the install command and "2.35.0+" to the SDK README's local dev section. Document `render --version` on the CLI page, and list the minimum version per feature (Workflows local dev: 2.35.0). Better still, have `render workflows dev` print an upgrade hint when the CLI is too old.
+
+**Workaround in this repo:** `scripts/check-render-cli.mjs` runs before `npm run dev:workflows`. It prints the right install command for your OS if `render` is missing, or an upgrade command if it's older than 2.35.0.
