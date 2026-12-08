@@ -3,12 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Pure folds over the facts ledger: mastery levels, vocabulary-size and grammar-level estimates. No I/O.",
+  "description": "Pure folds over the facts ledger: mastery levels, vocabulary-size and grammar-level estimates, spacing and the card scheduler. No I/O.",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@dimelo/corpus": "^0.1.0"
   }
 }

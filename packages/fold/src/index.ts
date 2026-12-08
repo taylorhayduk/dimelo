@@ -5,3 +5,6 @@ export * from "./estimate.js";
 export * from "./grammar.js";
 export * from "./progress.js";
 export * from "./simulate.js";
+export * from "./spacing.js";
+export * from "./schedule.js";
+export * from "./session.js";
