@@ -1,14 +1,15 @@
 import { flow, StepError, task, type FlowContext, type Retry, type TaskContext } from "@renderinc/sdk/workflows";
 import { createPool, type FactInput } from "@dimelo/db";
 import * as handlers from "./handlers.js";
-import { providersFromEnv, type Providers } from "./providers/index.js";
+import { budgetFromEnv, pgSpendGuard, providersFromEnv, type Providers } from "./providers/index.js";
 import { inlineFlowContext } from "./inline.js";
 
 // One pool per task process, created lazily so importing this file needs no database.
 let pool: ReturnType<typeof createPool> | undefined;
 const db = () => (pool ??= createPool());
 let providers: Providers | undefined;
-const ai = () => (providers ??= providersFromEnv());
+// Real providers check and record every paid call against AI_DAILY_BUDGET_USD in Postgres.
+const ai = () => (providers ??= providersFromEnv(process.env, { guard: pgSpendGuard(db(), budgetFromEnv()) }));
 
 /** Close the task process's pool. Tests call it before dropping their database. */
 export async function closeDb() {
@@ -78,8 +79,8 @@ export const gradeAnswerLocal = task(
 
 async function gradeAnswerBody(ctx: FlowContext, attemptId: string) {
   try {
-    const { transcript } = await ctx.step("transcribe", (id: string) => handlers.transcribeAttempt(db(), ai(), id), [attemptId], { retry: AI_RETRY });
-    const grade = await ctx.step("grade", (id: string, t: string) => handlers.gradeAttempt(db(), ai(), id, t), [attemptId, transcript], { retry: AI_RETRY });
+    const { transcript, grade: heard } = await ctx.step("transcribe", (id: string) => handlers.transcribeAttempt(db(), ai(), id), [attemptId], { retry: AI_RETRY });
+    const grade = await ctx.step("grade", (id: string, t: string, h: handlers.NamedGrade | null) => handlers.gradeAttempt(db(), ai(), id, t, h), [attemptId, transcript, heard ?? null], { retry: AI_RETRY });
     const saved = await ctx.step("record", (id: string, g: typeof grade) => handlers.recordGrade(db(), id, g), [attemptId, grade], { retry: DB_RETRY });
     return { flowRunId: ctx.metadata.flowRunId, attemptId, correct: grade.correct, feedback: grade.feedback, ...saved };
   } catch (err) {

@@ -77,8 +77,15 @@ export async function generateCards(db: pg.Pool, { userId, at, size }: GenerateC
 /** Thrown for an answer that can never be graded, so retrying is pointless. */
 export class UngradableError extends Error {}
 
-/** Step 1. Typed answers pass straight through; audio goes to the transcriber. */
-export async function transcribeAttempt(db: pg.Pool, ai: Providers, attemptId: string): Promise<{ transcript: string }> {
+/** A grade plus who made it (recorded on every fact). */
+export type NamedGrade = Grade & { grader: string };
+
+/**
+ * Step 1. Typed answers pass straight through; audio goes to the transcriber. With
+ * a one-call audio grader (AI_PROVIDER=gemini-audio) the grade comes back here too,
+ * and step 2 reuses it instead of paying for a second call.
+ */
+export async function transcribeAttempt(db: pg.Pool, ai: Providers, attemptId: string): Promise<{ transcript: string; grade?: NamedGrade }> {
   const attempt = await getAttempt(db, attemptId);
   if (!attempt) throw new UngradableError(`No attempt ${attemptId}`);
   if (attempt.transcript !== null) return { transcript: attempt.transcript };
@@ -88,6 +95,11 @@ export async function transcribeAttempt(db: pg.Pool, ai: Providers, attemptId: s
   } else {
     const clip = await getAttemptAudio(db, attemptId);
     if (!clip) throw new UngradableError(`Attempt ${attemptId} has no audio`);
+    if (ai.audioGrader) {
+      const heard = await ai.audioGrader.listen({ attemptId, audio: clip.audio, audioType: clip.audioType, card: attempt.card });
+      await setTranscript(db, attemptId, heard.transcript);
+      return { transcript: heard.transcript, grade: { ...heard.grade, grader: ai.audioGrader.name } };
+    }
     transcript = await ai.transcriber.transcribe({ attemptId, audio: clip.audio, audioType: clip.audioType, card: attempt.card });
   }
   await setTranscript(db, attemptId, transcript);
@@ -95,7 +107,8 @@ export async function transcribeAttempt(db: pg.Pool, ai: Providers, attemptId: s
 }
 
 /** Step 2. Decide which of the card's items the answer got right. */
-export async function gradeAttempt(db: pg.Pool, ai: Providers, attemptId: string, transcript: string): Promise<Grade & { grader: string }> {
+export async function gradeAttempt(db: pg.Pool, ai: Providers, attemptId: string, transcript: string, heard?: NamedGrade | null): Promise<NamedGrade> {
+  if (heard) return heard;
   const attempt = await getAttempt(db, attemptId);
   if (!attempt) throw new UngradableError(`No attempt ${attemptId}`);
   const grade = await ai.grader.grade({ transcript, card: attempt.card });

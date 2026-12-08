@@ -136,3 +136,66 @@ describe("gradeAnswerLocal (the flow's twin for render workflows dev)", () => {
     expect(res).toMatchObject({ flowRunId: "trn-local", correct: true, recorded: true });
   });
 });
+
+describe("real providers through the three steps (recorded replies, no network)", () => {
+  const ok = (text: string, audioTokens = 0) => new Response(JSON.stringify({
+    candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }],
+    usageMetadata: { promptTokenCount: 900 + audioTokens, candidatesTokenCount: 250, promptTokensDetails: audioTokens ? [{ modality: "AUDIO", tokenCount: audioTokens }] : [] },
+  }), { status: 200 });
+  const gradeJson = (extra: object = {}) => JSON.stringify({
+    ...extra,
+    checks: card.items.map((c, i) => c.itemId === "es:gram:imperfect-subjunctive-form"
+      ? { itemId: c.itemId, skill: c.skill, slot: 0, expected: "tuviera", produced: "tenía", correct: false, errorTags: ["es:mood:subjunctive-needed"], confusedWith: null, features: "Mood=Sub|Tense=Imp", confidence: 0.8 }
+      : { itemId: c.itemId, skill: c.skill, slot: i, expected: c.expect, produced: c.expect, correct: true, errorTags: [], confusedWith: null, features: "", confidence: 0.9 }),
+    feedback: "Close! Say “tuviera” after “si” here.",
+  });
+
+  it("AI_PROVIDER=gemini: blind transcript, then a grade whose detail lands on the facts", async () => {
+    const { providersFromEnv, memorySpendGuard } = await import("../src/providers/index.js");
+    const { transcribeAttempt, gradeAttempt, recordGrade } = await import("../src/handlers.js");
+    const replies = [ok("Si tenía más tiempo, eh, me quedaría aquí un año entero.", 160), ok(gradeJson())];
+    const bodies: string[] = [];
+    const fetch = (async (_u: unknown, init?: RequestInit) => { bodies.push(String(init?.body)); return replies.shift()!; }) as typeof globalThis.fetch;
+    const guard = memorySpendGuard(1);
+    const ai = providersFromEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k" }, { guard, fetch });
+
+    const userId = await insertUser(pool);
+    const a = await createAttempt(pool, { userId, kind: "placement", cardId: s.id, card, source: "spoken", audio: Buffer.from("clip"), audioType: "audio/webm" });
+    const { transcript, grade: heard } = await transcribeAttempt(pool, ai, a.id);
+    expect(heard).toBeUndefined();
+    expect(bodies[0]).not.toContain("tuviera");
+    const grade = await gradeAttempt(pool, ai, a.id, transcript, heard);
+    expect(grade.grader).toBe("gemini:gemini-2.5-flash-lite");
+    expect((await recordGrade(pool, a.id, grade)).recorded).toBe(true);
+
+    const subj = (await listFacts(pool, userId)).find((f) => f.itemId === "es:gram:imperfect-subjunctive-form")!;
+    expect(subj).toMatchObject({ correct: false, expected: "tuviera", produced: "tenía", features: { Mood: "Sub", Tense: "Imp" }, slot: 0 });
+    expect(guard.log.map((u) => u.purpose)).toEqual(["transcribe", "grade"]);
+  });
+
+  it("AI_PROVIDER=gemini-audio: one call, and the grade step reuses its grade", async () => {
+    const { providersFromEnv, memorySpendGuard } = await import("../src/providers/index.js");
+    const { transcribeAttempt, gradeAttempt } = await import("../src/handlers.js");
+    let calls = 0;
+    const fetch = (async () => { calls++; return ok(gradeJson({ transcript: "si tenía más tiempo me quedaría aquí un año entero" }), 160); }) as typeof globalThis.fetch;
+    const ai = providersFromEnv({ AI_PROVIDER: "gemini-audio", GEMINI_API_KEY: "k" }, { guard: memorySpendGuard(1), fetch });
+
+    const userId = await insertUser(pool);
+    const a = await createAttempt(pool, { userId, kind: "practice", cardId: s.id, card, source: "spoken", audio: Buffer.from("clip"), audioType: "audio/webm" });
+    const { transcript, grade: heard } = await transcribeAttempt(pool, ai, a.id);
+    const grade = await gradeAttempt(pool, ai, a.id, transcript, heard);
+    expect(calls).toBe(1);
+    expect(grade.grader).toBe("gemini-audio:gemini-2.5-flash-lite");
+    expect((await getAttempt(pool, a.id))!.transcript).toBe("si tenía más tiempo me quedaría aquí un año entero");
+  });
+
+  it("stops at the daily budget with a message the attempt keeps", async () => {
+    const { providersFromEnv, memorySpendGuard } = await import("../src/providers/index.js");
+    const { transcribeAttempt } = await import("../src/handlers.js");
+    const fetch = (async () => { throw new Error("should not be called"); }) as typeof globalThis.fetch;
+    const ai = providersFromEnv({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k" }, { guard: memorySpendGuard(0), fetch });
+    const userId = await insertUser(pool);
+    const a = await createAttempt(pool, { userId, kind: "practice", cardId: s.id, card, source: "spoken", audio: Buffer.from("clip"), audioType: "audio/webm" });
+    await expect(transcribeAttempt(pool, ai, a.id)).rejects.toThrow(/switched off/);
+  });
+});
