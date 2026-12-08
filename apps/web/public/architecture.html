@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How Dímelo works · Architecture map</title>
+  <meta name="description" content="Architecture map of Dímelo: Render services, Postgres schema, Express routes with TypeScript types, Render Workflows tasks, corpus and fold packages, and how data flows between them." />
+  <style>
+    /* Same palette as progress.html, so the map reads as part of the app. */
+    :root {
+      --bg: #f6f7f7; --surface: #fff; --ink: #142624; --muted: #5b6b69; --line: #dde3e2;
+      --accent: #c26a00; --teal: #1f7a70; --teal-soft: #d3ebe7; --planned: #8a6d3b; --planned-soft: #fbf1df;
+      --code-bg: #eef1f0;
+      --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1918; --surface: #152321; --ink: #e5eeec; --muted: #94a6a3; --line: #263735;
+        --accent: #f0a540; --teal: #74cbbd; --teal-soft: #1e4541; --planned: #e8c37f; --planned-soft: #3a2f1a;
+        --code-bg: #1b2b29;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font); }
+    .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; gap: 32px; padding: 28px 20px 80px; }
+    nav { position: sticky; top: 20px; align-self: start; font-size: 14px; }
+    nav a { display: block; color: var(--muted); text-decoration: none; padding: 4px 0; }
+    nav a:hover { color: var(--ink); }
+    nav .brand { color: var(--ink); font-weight: 700; font-size: 16px; margin-bottom: 10px; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } nav { position: static; } }
+    main { display: grid; gap: 28px; min-width: 0; }
+    h1 { font-size: 32px; line-height: 1.1; margin: 0 0 6px; letter-spacing: -.01em; }
+    h2 { font-size: 22px; margin: 0 0 6px; }
+    h3 { font-size: 16px; margin: 18px 0 6px; }
+    p { margin: 6px 0; }
+    .lede { color: var(--muted); max-width: 70ch; }
+    section, .grid2 > *, .card { min-width: 0; }
+    section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px; scroll-margin-top: 16px; }
+    .diagram { overflow-x: auto; padding: 8px 0; }
+    .diagram .mermaid { min-width: 560px; text-align: center; }
+    code, pre { font-family: var(--mono); font-size: 13px; }
+    code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+    pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 8px 0; line-height: 1.45; }
+    pre code { background: none; padding: 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-top: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; border-top: 0; }
+    td code { white-space: normal; overflow-wrap: anywhere; }
+    td:first-child code { white-space: nowrap; }
+    section > table { display: block; overflow-x: auto; }
+    .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; vertical-align: 1px; white-space: nowrap; }
+    .built { background: var(--teal-soft); color: var(--teal); }
+    .planned { background: var(--planned-soft); color: var(--planned); }
+    .auth { background: var(--code-bg); color: var(--muted); }
+    .method { font-family: var(--mono); font-weight: 700; font-size: 12px; }
+    .GET { color: var(--teal); } .POST { color: var(--accent); } .ALL { color: var(--muted); }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .card h3 { margin-top: 0; }
+    ul { margin: 6px 0; padding-left: 20px; }
+    .muted { color: var(--muted); }
+    footer { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <nav aria-label="Sections">
+    <div class="brand">Dímelo map</div>
+    <a href="#overview">1. Services on Render</a>
+    <a href="#flows">2. How data moves</a>
+    <a href="#database">3. Database &amp; schema</a>
+    <a href="#api">4. Web server &amp; routes</a>
+    <a href="#workflows">5. Workflow tasks</a>
+    <a href="#packages">6. Packages</a>
+    <a href="#types">7. Shared types</a>
+    <a href="#env">8. Config &amp; local dev</a>
+  </nav>
+
+  <main>
+    <header>
+      <h1>How Dímelo works</h1>
+      <p class="lede">A map of the whole app: which Render services run, what's in Postgres, every HTTP route with its TypeScript types, the workflow tasks, the corpus and fold packages, and how a spoken answer becomes a fact in the ledger. Pieces marked <span class="pill built">built</span> exist in the code today. Pieces marked <span class="pill planned">planned</span> are next on the plan and drawn so the shape is clear.</p>
+      <p class="lede">The one idea to hold onto: <strong>Postgres stores only facts</strong> (one row per answer, item and skill, append-only). The corpus is versioned JSON in the repo, and everything else (mastery, the word map, the next deck, "why this card?") is a pure fold over facts, computed on demand and never stored.</p>
+    </header>
+
+    <!-- 1 ─────────────────────────────────────────────── -->
+    <section id="overview">
+      <h2>1. Services on Render</h2>
+      <p class="muted">One <code>render.yaml</code> Blueprint will define all of this. Today it defines the docs site only; the web service, workflow, Postgres and cron are added as each is deployed.</p>
+      <div class="diagram"><pre class="mermaid">
+flowchart LR
+  user(["Learner's browser"])
+
+  subgraph render["Render (one Blueprint: render.yaml)"]
+    direction LR
+    web["<b>dimelo-web</b><br/>Web Service · Express 5<br/>apps/web"]
+    wf["<b>dimelo-workflows</b><br/>Workflow service<br/>apps/workflows"]
+    pg[("<b>Render Postgres</b><br/>Better Auth tables<br/>+ facts ledger")]
+    cron["<b>nightly cron</b><br/>Cron Job"]
+    docs["<b>dimelo-docs</b><br/>Static Site · VitePress<br/>apps/site + docs/"]
+  end
+
+  repo[["Repo: packages/corpus<br/>es/corpus.json · vocab.v2.json · gram.v1.json"]]
+
+  user -- "pages, /api/*, sign-in" --> web
+  user -. "reads the write-up" .-> docs
+  web -- "SQL: read facts, auth sessions, reset" --> pg
+  web -- "startTask(slug/name, args)<br/>IDs + small JSON only" --> wf
+  wf -- "appendFacts / listFacts" --> pg
+  cron -. "startTask generateCards" .-> wf
+  repo -. "bundled at build time" .-> web
+  repo -. "bundled at build time" .-> wf
+
+  classDef planned stroke-dasharray: 5 4,stroke:#c28a2a;
+  class cron planned;
+      </pre></div>
+      <table>
+        <thead><tr><th>Service</th><th>Render type</th><th>Code</th><th>Job</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>dimelo-web</td><td>Web Service (Node 22)</td><td><code>apps/web</code></td><td>Serves pages and the JSON API, runs Better Auth, computes decks and progress in-process, hands writes to workflow runs.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
+          <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code>; later the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
+          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables plus <code>facts</code>. Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
+          <tr><td>nightly cron</td><td>Cron Job</td><td>(not written)</td><td>Workflows has no scheduler, so a cron starts <code>generateCards</code> each night.</td><td><span class="pill planned">planned</span></td></tr>
+          <tr><td>dimelo-docs</td><td>Static Site</td><td><code>apps/site</code>, <code>docs/</code></td><td>"How I built and deployed this" tutorial, build log, friction log.</td><td><span class="pill built">in Blueprint</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 2 ─────────────────────────────────────────────── -->
+    <section id="flows">
+      <h2>2. How data moves</h2>
+
+      <h3>Practice: get a deck, answer, record the fact</h3>
+      <p class="muted">The learner never waits on grading. The deck comes from the fold in-process; each answer returns <code>202</code> straight away and the write happens in a workflow run.</p>
+      <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant W as dimelo-web (Express)
+  participant C as @dimelo/corpus (in memory)
+  participant F as @dimelo/fold (pure)
+  participant R as Workflows API
+  participant T as recordFacts task
+  participant P as Postgres
+
+  B->>W: GET /api/deck?size=20&exclude=…
+  W->>P: listFacts(userId) ORDER BY created_at, id
+  P-->>W: Fact[]
+  W->>F: schedule(corpus, facts, now, {size, exclude})
+  F-->>W: Plan {cards[], mix, recurringTags, bands}
+  W->>C: cardPrompt(itemId) per card
+  W-->>B: 200 Plan & cards: (PlannedCard & CardPrompt)[]
+
+  Note over B: session reducer (fold/session.ts):<br/>answered → pending, next card at once
+
+  B->>W: POST /api/facts {itemId, correct, skill, errorTags, answer}
+  W->>C: validateFact(...)
+  W->>R: startTask("dimelo-workflows/recordFacts", [[fact]])<br/>429 → backoff 0.5s·2^i + jitter, 5 tries
+  R-->>W: {taskRunId}
+  W-->>B: 202 {taskRunId, attemptId}
+  R->>T: run (retries 3, 500ms × 2)
+  T->>C: validateFact each (bad input = rejection, not retry)
+  T->>P: appendFacts: one INSERT for the attempt
+  P-->>T: Fact[]
+      </pre></div>
+
+      <h3>Spoken answers: the <code>gradeAnswer</code> flow <span class="pill planned">planned</span></h3>
+      <p class="muted">Next milestone. The web service stores the audio, passes only the attempt id to the flow, and streams grades back over SSE as they land, possibly out of order.</p>
+      <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  participant B as Browser
+  participant W as dimelo-web
+  participant G as gradeAnswer flow
+  participant P as Postgres
+
+  B->>W: POST answer (audio blob, cardSeq)
+  W->>P: save audio + pending attempt
+  W->>G: startTask(gradeAnswer, [attemptId])
+  W-->>B: 202 {attemptId} (next card shows immediately)
+  G->>G: step 1 transcribe (retries)
+  G->>G: step 2 grade vs corpus (retries)
+  G->>P: step 3 appendFacts (one attempt, several facts)
+  W-->>B: SSE graded {seq, correct, explanation}
+  Note over B: session reduce({type:"graded"})<br/>miss → "whoops" notice, retry 3 cards later
+      </pre></div>
+
+      <h3>Read paths: progress and the nightly deck</h3>
+      <div class="diagram"><pre class="mermaid">
+flowchart LR
+  facts[("facts")] -- listFacts --> fm["foldMastery<br/>(monoid: levels per item)"]
+  fm --> pv["progressFromState<br/>levels string · vocab estimate · grammar level"]
+  pv --> apiP["GET /api/progress"]
+  map["corpusMap<br/>(static, cached 1h)"] --> apiM["GET /api/corpus/map"]
+  apiP & apiM --> page["progress.html<br/>joins levels to lemmas in the browser"]
+
+  facts -- listFacts --> sch["schedule(corpus, facts, now)"]
+  sch --> deck["GET /api/deck"]
+  sch --> gc["generateCards task"]
+  cron["nightly cron"] -.-> gc
+
+  classDef planned stroke-dasharray: 5 4,stroke:#c28a2a;
+  class cron planned;
+      </pre></div>
+    </section>
+
+    <!-- 3 ─────────────────────────────────────────────── -->
+    <section id="database">
+      <h2>3. Database &amp; schema</h2>
+      <p class="muted">Two plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+  direction LR
+  user ||--o{ session : "has"
+  user ||--o{ account : "signs in with"
+  user ||--o{ facts : "owns (ON DELETE CASCADE)"
+
+  user {
+    text id PK
+    text name
+    text email UK
+    boolean emailVerified
+    text image
+    timestamptz createdAt
+    timestamptz updatedAt
+  }
+  session {
+    text id PK
+    text token UK
+    timestamptz expiresAt
+    text ipAddress
+    text userAgent
+    text userId FK
+  }
+  account {
+    text id PK
+    text accountId
+    text providerId "credential"
+    text password "hashed"
+    text userId FK
+  }
+  verification {
+    text id PK
+    text identifier
+    text value
+    timestamptz expiresAt
+  }
+  facts {
+    bigint id PK "identity"
+    text user_id FK
+    uuid attempt_id "one answer, many facts"
+    text corpus "es"
+    text item_id "es:vocab:casa:noun, no FK"
+    text skill "from corpus.json, no CHECK"
+    boolean correct
+    real score "0..1 or null"
+    text_array error_tags "es:gender:noun"
+    int corpus_version
+    text source "typed | spoken"
+    text grader "fake@1, manual, model id"
+    text prompt
+    text answer
+    timestamptz created_at
+  }
+      </pre></div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Why <code>facts</code> looks like this</h3>
+          <ul>
+            <li><strong>Append-only.</strong> A trigger refuses every <code>UPDATE</code> and <code>TRUNCATE</code>. <code>DELETE</code> only works inside a transaction that runs <code>SET LOCAL dimelo.allow_ledger_delete = 'on'</code>, which only <code>resetFacts</code> does.</li>
+            <li><strong>Language-agnostic.</strong> No foreign key to a corpus and no <code>CHECK</code> on skill: ids, skills and error tags are checked in code by <code>validateFact()</code> against the corpus manifest. One <code>CHECK</code> stays: <code>item_id LIKE corpus || ':%'</code>.</li>
+            <li><strong>One row per (attempt, item, skill).</strong> A spoken sentence can show several words and skills; they share <code>attempt_id</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Indexes</h3>
+          <ul>
+            <li><code>facts_user_order_idx (user_id, created_at, id)</code>: the fold's input order.</li>
+            <li><code>facts_user_item_idx (user_id, item_id, skill)</code></li>
+            <li><code>facts_attempt_idx (attempt_id)</code>: everything one answer produced.</li>
+            <li><code>session_user_id_idx</code>, <code>account_user_id_idx</code> (Better Auth).</li>
+          </ul>
+          <h3>Not in Postgres, on purpose</h3>
+          <p>The corpus, cards, decks, mastery, estimates. All derived from facts plus the repo's JSON. <span class="pill planned">planned</span> an <code>attempts</code> table for spoken audio and pending state.</p>
+        </div>
+      </div>
+      <h3>Data access (<code>@dimelo/db</code>)</h3>
+<pre><code>createPool(connectionString = process.env.DATABASE_URL): pg.Pool      // max 5
+appendFacts(db: pg.Pool | pg.PoolClient, facts: FactInput[]): Promise&lt;Fact[]&gt;  // one INSERT, the only write path
+listFacts(db: pg.Pool, userId: string): Promise&lt;Fact[]&gt;                 // ORDER BY created_at, id
+resetFacts(db: pg.Pool, userId: string): Promise&lt;number&gt;               // the one sanctioned delete
+migrate(url: string): Promise&lt;void&gt;
+explainConnectionError(err): string</code></pre>
+    </section>
+
+    <!-- 4 ─────────────────────────────────────────────── -->
+    <section id="api">
+      <h2>4. Web server &amp; routes</h2>
+      <p class="muted"><code>apps/web/src/app.ts</code> exports <code>createApp(deps: AppDeps)</code>; <code>server.ts</code> wires the real Postgres pool, Better Auth and Workflows SDK, and tests pass fakes. Middleware order: Better Auth at <code>/api/auth/*</code> (before <code>express.json()</code>, it reads the raw body), then JSON, then static files from <code>public/</code>.</p>
+<pre><code>type AppDeps = {
+  pool: pg.Pool;
+  getUser: (req: Request) =&gt; Promise&lt;SessionUser | null&gt;;   // Better Auth getSession in prod
+  authHandler?: RequestHandler;                            // toNodeHandler(auth)
+  startTask: (name: string, args: unknown[], attempts?: number) =&gt; Promise&lt;TaskRun&gt;;
+};
+type SessionUser = { id: string; email?: string; name?: string };</code></pre>
+      <table>
+        <thead><tr><th>Route</th><th>Request</th><th>Response</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td><span class="method ALL">ALL</span> <code>/api/auth/*</code></td><td>Better Auth</td><td>Better Auth</td><td>Email + password sign-up, sign-in, sign-out, session cookie. Self-hosted, no keys.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/healthz</code></td><td>–</td><td><code>{ ok: true }</code></td><td>Runs <code>SELECT 1</code>. Render health check.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/me</code> <span class="pill auth">auth</span></td><td>–</td><td><code>SessionUser</code></td><td>Who is signed in.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/vocab</code></td><td><code>?level=A1..C1&amp;limit=1..500&amp;offset</code></td><td><code>{ corpus, version, total, limit, offset, items: VocabItem[] }</code></td><td>Pages the corpus (8,000 words) from memory.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/corpus/map</code></td><td>–</td><td><code>CorpusMap</code></td><td>Static half of the progress page. <code>Cache-Control: max-age=3600</code>.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/progress</code> <span class="pill auth">auth</span></td><td><code>?demo</code> skips auth</td><td><code>{ demo: boolean; corpus; version } &amp; ProgressView</code></td><td>Folds the user's facts into levels and estimates. <code>?demo</code> folds a seeded simulated learner, nothing stored.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/deck</code> <span class="pill auth">auth</span></td><td><code>?size=1..50&amp;exclude=id,id</code></td><td><code>Plan &amp; { cards: (PlannedCard &amp; CardPrompt)[] }</code></td><td>Next deck from <code>schedule()</code>, in-process. Never stored.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td><code>RecordFactBody</code></td><td><code>202 { taskRunId, attemptId }</code> · <code>400 { error }</code></td><td>Validates, then starts <code>recordFacts</code>. Doesn't write the ledger itself.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td>–</td><td><code>Fact[]</code></td><td>The user's raw ledger, in fold order.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number }</code></td><td>"Reset my ledger".</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/workflows/ping</code></td><td>–</td><td><code>{ taskRunId, status, results }</code></td><td>Round trip web → <code>dbPing</code> run → Postgres → web.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/answers</code> <span class="pill planned">planned</span></td><td>audio or text, card seq</td><td><code>202 { attemptId }</code></td><td>Saves the attempt, starts <code>gradeAnswer</code>.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/events</code> <span class="pill planned">planned</span></td><td>SSE</td><td><code>graded</code> events</td><td>Grades land in the UI as runs finish.</td></tr>
+        </tbody>
+      </table>
+<pre><code>type RecordFactBody = {
+  itemId: string;            // must exist in a corpus
+  correct: boolean;
+  skill?: string;            // default "recall"; one of corpus.json skills
+  errorTags?: string[];      // "&lt;corpus&gt;:&lt;category&gt;:&lt;detail&gt;"
+  answer?: string;
+  prompt?: string;
+};
+type CorpusMap = {
+  corpus: string; version: number; title: string;
+  levels: Level[]; cutoffs: Record&lt;Level, number&gt;;
+  vocab: [lemma: string, pos: PartOfSpeech, english: string][];   // index = rank - 1
+  grammar: { id; level; title; rule; example: { es; en } | null; prerequisites: string[] }[];
+};</code></pre>
+      <p class="muted">Errors: <code>401 { error: "Sign in first." }</code>, <code>503</code> when the Workflows API (or local <code>render workflows dev</code>) is unreachable, <code>500 { error }</code> otherwise. Pages in <code>public/</code>: <code>index.html</code>, <code>progress.html</code>, and this map.</p>
+    </section>
+
+    <!-- 5 ─────────────────────────────────────────────── -->
+    <section id="workflows">
+      <h2>5. Workflow tasks</h2>
+      <p class="muted"><code>apps/workflows/src/tasks.ts</code> registers tasks with <code>task()</code> from <code>@renderinc/sdk/workflows</code>; bodies live in <code>handlers.ts</code> as plain functions so tests call them directly. The SDK's task server starts when Render (or <code>render workflows dev</code>) sets <code>RENDER_SDK_SOCKET_PATH</code>. Arguments are capped at 4 MB, so every task takes ids and small JSON, never audio or the ledger.</p>
+      <table>
+        <thead><tr><th>Task</th><th>Signature</th><th>Options</th><th>Returns</th></tr></thead>
+        <tbody>
+          <tr><td><code>dbPing</code> <span class="pill built">built</span></td><td><code>(ctx)</code></td><td>timeout 30s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, dbHost, now, facts, corpora }</code> — proves runs reach Postgres and which host they used.</td></tr>
+          <tr><td><code>recordFacts</code> <span class="pill built">built</span></td><td><code>(ctx, facts: FactInput[])</code></td><td>timeout 30s · retry 3, 500ms ×2</td><td><code>{ taskRunId } &amp; RecordResult</code><br/><code>{ recorded: true; factIds } | { recorded: false; reason }</code> — bad input is returned, not thrown, so it isn't retried.</td></tr>
+          <tr><td><code>generateCards</code> <span class="pill built">built</span></td><td><code>(ctx, { userId, at?, size? }: GenerateCardsArgs)</code></td><td>timeout 60s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, at, facts, cards, mix, recurringTags, bands }</code> — same deck as <code>/api/deck</code>; passing <code>at</code> makes it replayable.</td></tr>
+          <tr><td><code>gradeAnswer</code> <span class="pill planned">planned</span></td><td><code>(ctx, attemptId: string)</code></td><td>flow: transcribe → grade → append, retries per step</td><td>Facts for the attempt. Completed steps aren't re-run on replay, so STT/LLM aren't paid twice.</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">The web side calls <code>startTask(name, args)</code> in <code>apps/web/src/workflows.ts</code>: <code>render.workflows.startTask(`${WORKFLOW_SLUG}/${name}`, args)</code> with exponential backoff on <code>429</code>, because root-level run triggers are rate limited and a 429 isn't queued.</p>
+    </section>
+
+    <!-- 6 ─────────────────────────────────────────────── -->
+    <section id="packages">
+      <h2>6. Packages</h2>
+      <p class="muted">npm-workspaces monorepo, Node 22, ESM, TypeScript run with tsx (no build step). Arrows read "imports".</p>
+      <div class="diagram"><pre class="mermaid">
+flowchart TB
+  web["apps/web<br/>@dimelo/web"]
+  wf["apps/workflows<br/>@dimelo/workflows"]
+  site["apps/site<br/>VitePress (own lockfile)"]
+  corpus["packages/corpus<br/>@dimelo/corpus"]
+  fold["packages/fold<br/>@dimelo/fold<br/><i>pure: no I/O, no clock</i>"]
+  db["packages/db<br/>@dimelo/db"]
+  tk["packages/testkit<br/>throwaway Postgres, fake task ctx"]
+  docs["docs/*.md"]
+  data[("corpus data<br/>data/es/*.json")]
+
+  web --> corpus & fold & db
+  wf --> corpus & fold & db
+  corpus --> data
+  site --> docs
+  tk -. "tests only" .-> db
+  tk -. "tests only" .-> wf
+      </pre></div>
+      <div class="grid2">
+        <div class="card">
+          <h3>@dimelo/corpus <span class="pill built">built</span></h3>
+          <p>Versioned JSON per language in <code>data/&lt;lang&gt;/</code>, generated from open data (Wiktionary + OpenSubtitles frequencies, CC BY-SA), no LLM. Spanish today: <strong>8,000 vocab items</strong> (<code>vocab.v2.json</code>) and <strong>240 grammar points</strong> (<code>gram.v1.json</code>), A1–C1.</p>
+<pre><code>corpora: Record&lt;string, Corpus&gt;     // { es }
+DEFAULT_CORPUS = "es"
+getItem(id): Item | undefined
+validateFact({ itemId, skill, errorTags }): string | null
+cardPrompt(itemId): CardPrompt | undefined
+corpusOf("es:vocab:casa:noun") === "es"</code></pre>
+          <p class="muted">Ids: <code>&lt;lang&gt;:vocab:&lt;lemma&gt;:&lt;pos&gt;</code>, <code>&lt;lang&gt;:gram:&lt;slug&gt;</code>. Generator: <code>npm run corpus:generate</code>, pinned SHA-256 sources.</p>
+        </div>
+        <div class="card">
+          <h3>@dimelo/fold <span class="pill built">built</span></h3>
+          <p>Pure functions over facts. Same facts in, same answer out, so any screen can be replayed from the ledger.</p>
+          <ul>
+            <li><code>mastery.ts</code>: 7 levels <em>new → mastered</em>; a monoid, so <code>fold(xs ++ ys) = fold(xs) &lt;&gt; fold(ys)</code>.</li>
+            <li><code>spacing.ts</code>: per-item SM-2 style schedule (due, ease, streak, lapses).</li>
+            <li><code>estimate.ts</code>: known-word estimate, logistic curve over rank.</li>
+            <li><code>grammar.ts</code>, <code>progress.ts</code>: levels for the progress page.</li>
+            <li><code>schedule.ts</code>: the deck: review / learn / probe / grammar, each card with a <code>why</code>.</li>
+            <li><code>session.ts</code>: the practice session reducer (pending → graded, retries).</li>
+            <li><code>simulate.ts</code>: seeded learner for demos and tests.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 ─────────────────────────────────────────────── -->
+    <section id="types">
+      <h2>7. Shared types</h2>
+      <p class="muted">The types that cross package boundaries, abridged from the source. The fold declares the narrow shape it needs (<code>FoldFact</code>, <code>SchedFact</code>) and <code>@dimelo/db</code>'s <code>Fact</code> satisfies both.</p>
+      <div class="grid2">
+<pre><code>// @dimelo/db
+type FactInput = {
+  userId: string;
+  attemptId: string;          // uuid
+  itemId: string;             // "es:vocab:casa:noun"
+  skill: string;              // "recall" | "form" | "agreement" | ...
+  correct: boolean;
+  score?: number | null;      // 0..1
+  errorTags?: string[];       // "es:gender:adj-agreement"
+  corpusVersion: number;
+  source: "typed" | "spoken";
+  grader: string;             // "fake@1" | "manual" | model id
+  prompt?: string | null;
+  answer?: string | null;
+};
+type Fact = FactInput-with-defaults &amp; {
+  id: string; corpus: string; createdAt: Date;
+};</code></pre>
+<pre><code>// @dimelo/corpus
+interface VocabItem {
+  id: string; type: "vocab";
+  lemma: string; pos: PartOfSpeech; level: Level;
+  en: string[];               // card shows en[0]
+  gender?: string;
+  ambiguousWith: string[];
+  rank: number; priority: number;   // 1..100
+  prerequisites: string[]; forms: string[];
+}
+interface GrammarItem {
+  id: string; type: "gram"; level: Level;
+  title: string; rule: string;
+  examples: { es: string; en: string }[];
+  prerequisites: string[]; skills: string[];
+  errorTags: string[]; refs: string[];
+}
+interface CardPrompt {
+  itemId: string; prompt: string;
+  hint?: string; answer: string;
+}
+type Level = "A1" | "A2" | "B1" | "B2" | "C1";</code></pre>
+<pre><code>// @dimelo/fold — schedule.ts
+type CardKind = "review" | "learn" | "probe" | "grammar";
+interface PlannedCard {
+  itemId: string; kind: CardKind;
+  score: number;
+  why: Why;                   // "Why this card?"
+}
+type Why =
+  | { kind: "review"; dueSinceDays; intervalDays; streak; lapses; boostedBy }
+  | { kind: "learn"; missedAt; attempts; lapses; rank?; boostedBy }
+  | { kind: "probe"; band; pKnown; pSource; bandSeen; bandSize; gap; rank }
+  | { kind: "grammar"; level; prerequisites; boostedBy };
+interface Plan {
+  cards: PlannedCard[];
+  mix: { size; quotas: Record&lt;CardKind, number&gt;;
+         probeShare; seenVocab; due; learning };
+  recurringTags: string[];
+  bands: BandStat[];
+}
+schedule(corpus, facts: SchedFact[], now, opts?): Plan</code></pre>
+<pre><code>// @dimelo/fold — session.ts (runs in the browser)
+interface SessionCard { seq: number; itemId: string; kind: string; retry: boolean }
+type CardStatus = "upcoming" | "pending" | "correct" | "missed" | "skipped";
+interface SessionState {
+  queue: SessionCard[]; position: number;
+  status: Record&lt;number, CardStatus&gt;;
+  notices: Notice[]; nextSeq: number;
+}
+type SessionEvent =
+  | { type: "answered"; seq: number }
+  | { type: "skipped"; seq: number }      // "I don't know"
+  | { type: "graded"; seq: number; correct: boolean; explanation?: string };
+reduce(s: SessionState, ev: SessionEvent): SessionState
+review(s): { stillWrong; recovered; foundKnown; foundUnknown;
+             correct; answered; pending }
+
+// @dimelo/fold — mastery.ts
+const MASTERY = ["new","seen","familiar","passive",
+                 "active","solid","mastered"];
+foldMastery(facts: Iterable&lt;FoldFact&gt;): Map&lt;itemId, ItemStats&gt;</code></pre>
+      </div>
+    </section>
+
+    <!-- 8 ─────────────────────────────────────────────── -->
+    <section id="env">
+      <h2>8. Config &amp; local dev</h2>
+      <table>
+        <thead><tr><th>Variable</th><th>Used by</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>DATABASE_URL</code></td><td>web, workflows, migrate</td><td>Postgres. Local default <code>postgres://dimelo:dimelo@localhost:54329/dimelo</code>.</td></tr>
+          <tr><td><code>BETTER_AUTH_SECRET</code>, <code>BETTER_AUTH_URL</code></td><td>web</td><td>Auth signing secret and base URL (falls back to <code>RENDER_EXTERNAL_URL</code>).</td></tr>
+          <tr><td><code>RENDER_API_KEY</code></td><td>web</td><td>Workflows SDK in production.</td></tr>
+          <tr><td><code>RENDER_USE_LOCAL_DEV</code>, <code>RENDER_LOCAL_DEV_URL</code></td><td>web</td><td>Point the SDK at <code>render workflows dev</code> (<code>localhost:8120</code>).</td></tr>
+          <tr><td><code>WORKFLOW_SLUG</code></td><td>web</td><td>Workflow service slug, default <code>dimelo-workflows</code>.</td></tr>
+          <tr><td><code>PORT</code></td><td>web</td><td>Default 3000.</td></tr>
+        </tbody>
+      </table>
+<pre><code>npm run db:setup        # docker compose Postgres on :54329 + migrations
+npm run dev:workflows   # render workflows dev -- task server
+npm run dev:web         # Express on :3000  →  open /architecture.html
+npm test                # Vitest projects: web, workflows, db, corpus, fold, testkit</code></pre>
+    </section>
+
+    <footer>Drawn by hand from the code at commit <code>bee466f</code> (2026-12-08). If a route, table or task changes, update this page in the same commit. Diagrams use Mermaid, loaded from a CDN; no build step.</footer>
+  </main>
+</div>
+
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({
+    startOnLoad: true,
+    securityLevel: "loose",
+    theme: "base",
+    fontFamily: "system-ui, -apple-system, Segoe UI, sans-serif",
+    themeVariables: dark
+      ? { background: "#152321", primaryColor: "#1e4541", primaryTextColor: "#e5eeec", primaryBorderColor: "#3ea797", lineColor: "#94a6a3", secondaryColor: "#223532", tertiaryColor: "#1b2b29", noteBkgColor: "#3a2f1a", noteTextColor: "#e5eeec", actorBkg: "#1e4541", actorTextColor: "#e5eeec", signalColor: "#e5eeec", signalTextColor: "#e5eeec" }
+      : { background: "#ffffff", primaryColor: "#d3ebe7", primaryTextColor: "#142624", primaryBorderColor: "#3e9f92", lineColor: "#5b6b69", secondaryColor: "#eef1f0", tertiaryColor: "#f6f7f7", noteBkgColor: "#fbf1df", noteTextColor: "#142624" },
+    er: { useMaxWidth: true },
+    sequence: { useMaxWidth: true, mirrorActors: false },
+  });
+</script>
+</body>
+</html>
