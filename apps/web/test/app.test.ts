@@ -35,6 +35,12 @@ describe("public routes", () => {
     await request(appWith().app).get("/healthz").expect(200, { ok: true });
   });
 
+  it("serves public pages with or without .html", async () => {
+    for (const path of ["/progress", "/progress.html", "/architecture", "/architecture.html"]) {
+      await request(appWith().app).get(path).expect(200).expect("Content-Type", /html/);
+    }
+  });
+
   it("GET /api/vocab serves the in-code corpus by priority", async () => {
     const res = await request(appWith().app).get("/api/vocab").expect(200);
     expect(res.body).toMatchObject({ corpus: "es", version: corpusVersion });

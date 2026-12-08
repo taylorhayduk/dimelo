@@ -31,7 +31,8 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
   // Better Auth must be mounted before express.json(): it reads the raw body itself.
   if (authHandler) app.all("/api/auth/*splat", authHandler);
   app.use(express.json());
-  app.use(express.static(new URL("../public/", import.meta.url).pathname));
+  // extensions: /progress and /architecture serve progress.html and architecture.html.
+  app.use(express.static(new URL("../public/", import.meta.url).pathname, { extensions: ["html"] }));
 
   app.get("/healthz", async (_req, res) => {
     await pool.query("SELECT 1");
