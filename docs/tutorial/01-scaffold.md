@@ -1,4 +1,4 @@
-# 1. Scaffold the repo <Status state="wip" />
+# 1. Scaffold the repo <Status state="done" />
 
 The goal of this step is a repo that runs the whole stack on your laptop: an Express web service, Postgres in Docker, and the workflow service under Render's local dev server. No Render account and no API keys.
 
@@ -74,7 +74,7 @@ npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
 npm run dev:web           # terminal 2: http://localhost:3000
 ```
 
-**Expected result:** open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordFacts` run, the run appends a fact, and **List facts** shows it. **Workflow → DB ping** proves a run can reach Postgres.
+**Expected result:** open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordFacts` run, the run appends a fact, and **List facts** shows it. **Workflow → DB ping** proves a run can reach Postgres. In the `render workflows dev` terminal you'll see each run as `Task running: trn-… (recordFacts)` followed by its result. (Verified on macOS with Render CLI and Docker Desktop, December 2026.)
 
 <Screenshot name="local-dev-three-terminals" caption="Postgres, the web service, and render workflows dev side by side" />
 

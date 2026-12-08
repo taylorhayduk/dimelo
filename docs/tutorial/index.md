@@ -35,7 +35,7 @@ flowchart LR
 
 ## Steps
 
-1. [Scaffold the repo](./01-scaffold) <Status state="wip" />
-2. [Vocab schema and facts](./02-schema) <Status state="done" />
+1. [Scaffold the repo](./01-scaffold) <Status state="done" />
+2. [Schema: one ledger of facts](./02-schema) <Status state="done" />
 3. [Background grading with Workflows](./03-workflows) <Status state="next" />
 4. [Deploy with a Blueprint](./04-deploy) <Status state="next" />

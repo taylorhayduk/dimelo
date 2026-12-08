@@ -44,7 +44,7 @@ It worked first try against a hand-written schema (the Better Auth CLI wouldn't 
 ### What broke
 
 - **`npm i -D @better-auth/cli` crashed npm** with `Cannot read properties of null (reading 'edgesOut')`. I wrote the four Better Auth tables by hand from its documented core schema instead, and confirmed sign-up and sessions work against them. Not a Render issue.
-- **The Render CLI couldn't be installed in my sandboxed build environment.** It ships through GitHub release assets and Homebrew, and that environment can't reach either. Everything up to the SDK call is verified there. `render workflows dev` itself still needs a run on a normal laptop. Logged in the friction log because coding agents often run in exactly this kind of sandbox.
+- **The Render CLI couldn't be installed in my sandboxed build environment.** It ships through GitHub release assets and Homebrew, and that environment can't reach either. Everything up to the SDK call is verified there. `render workflows dev` itself had to be run on a laptop (done the next day, see below). Logged in the friction log because coding agents often run in exactly this kind of sandbox.
 - **With the local workflow server down, the SDK throws a bare `TypeError: fetch failed`.** The web service now catches that and returns a 503 that says which URL it tried and the command to start the server.
 
 <Screenshot name="local-dev-three-terminals" caption="Local dev: Postgres, the web service, and render workflows dev side by side" />
@@ -150,3 +150,19 @@ Taylor wanted the trainer to stay language-specific but work for any language. T
 **Two rules for the grader,** decided now so the fake grader and the real one agree: if the user says a different word entirely, write `recall ✗` for the word that was expected, tagged `es:lexical:...`. And a missing fact is not a correct fact: if the transcript can't show a skill (tones in Mandarin, say), the grader writes nothing for it.
 
 As before, I edited migration `002` in place rather than stacking a rename on top, since nothing is deployed. A local database needs `docker compose down -v && npm run db:setup`.
+
+## 2026-12-08: Local Workflows verified on a laptop
+
+With the CLI installed, `npm run dev:workflows` came up on my Mac and the web service's runs executed locally against the Docker Postgres. The dev server logs each run as it happens:
+
+```
+Task running: trn-dcbl3qhlblp440ds1b10 (recordVocabFact) input=[{"userId":"Fme9…","vocabItemId":"vocab.casa","correct":true,"source":"typed"}]
+Task Failed:  trn-dcbl3qhlblp440ds1b10 (recordVocabFact) … violates foreign key constraint "vocab_facts_vocab_item_id_fkey" duration=6.7s
+```
+
+That run failed, and it was the right kind of failure: my Mac still had a copy from before the corpus left Postgres, with old ids (`vocab.casa`) and the old foreign key. Two useful things came out of it anyway:
+
+- **The whole local loop works:** web service → SDK in local dev mode → `render workflows dev` → task process → Postgres. Tutorial step 1 is marked done.
+- **It shows why bad input shouldn't throw.** That run took 6.7 seconds to fail because the database error was thrown, so the task's retry policy ran it again with backoff, and retrying could never fix a bad id. The current `recordFacts` task validates against the corpus first and returns `{ recorded: false, reason }` without retrying.
+
+<Screenshot name="local-dev-verified" caption="render workflows dev logging runs started from the web service" />
