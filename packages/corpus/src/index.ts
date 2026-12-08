@@ -67,6 +67,10 @@ export interface FactShape {
   itemId: string;
   skill: string;
   errorTags?: string[];
+  slot?: number | null;
+  features?: Record<string, string> | null;
+  confusedWith?: string | null;
+  confidence?: number | null;
 }
 
 /** Why this fact doesn't fit the corpus, or null if it does. */
@@ -80,6 +84,20 @@ export function validateFact(f: FactShape): string | null {
     const [corpus, category, detail] = tag.split(":");
     if (corpus !== manifest.id || !manifest.errorCategories.includes(category) || !detail) {
       return `Bad error tag ${JSON.stringify(tag)}: expected ${manifest.id}:<category>:<detail> with category one of ${manifest.errorCategories.join(", ")}`;
+    }
+  }
+  if (f.confusedWith != null) {
+    if (!isItemId(f.confusedWith)) return `Unknown confusedWith item id: ${JSON.stringify(f.confusedWith)}`;
+    if (f.confusedWith === f.itemId) return "confusedWith can't be the fact's own item";
+  }
+  if (f.slot != null && !(Number.isInteger(f.slot) && f.slot >= 0 && f.slot < 32768)) return `Bad slot ${f.slot}: expected a small non-negative integer`;
+  if (f.confidence != null && !(f.confidence >= 0 && f.confidence <= 1)) return `Bad confidence ${f.confidence}: expected 0..1`;
+  if (f.features != null) {
+    if (typeof f.features !== "object" || Array.isArray(f.features)) return "features must be an object of strings";
+    for (const [k, v] of Object.entries(f.features)) {
+      if (!/^[A-Z][A-Za-z\[\]]*$/.test(k) || typeof v !== "string" || !v) {
+        return `Bad feature ${JSON.stringify(k)}=${JSON.stringify(v)}: expected Universal Dependencies style, e.g. Tense=Imp`;
+      }
     }
   }
   return null;

@@ -1,6 +1,6 @@
 # Making the facts ledger AI-ready
 
-**Status:** proposal, 2026-12-08. Nothing in the schema has changed yet.
+**Status:** approved by Taylor 2026-12-08 and built in `packages/db/migrations/004_append_only_attempts.sql`, with one change Taylor asked for: **attempts are append-only too**. An `attempts` row is the answer as given; everything after (run started, transcribed, graded, failed) is a row in a new `attempt_events` table, and status is derived (the terminal event's kind, else pending). A unique index allows one terminal event per attempt, which keeps facts at-most-once on a replay. The `digest()` fold in section 4 is not built yet.
 **Goal (Taylor):** the ledger should hold enough that an AI, later, can work out "the most important things to drill right now", including crossings like *comer in the imperfect*.
 
 ## TL;DR

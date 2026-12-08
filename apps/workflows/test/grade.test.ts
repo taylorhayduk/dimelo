@@ -54,6 +54,25 @@ describe("fake provider", () => {
   });
 });
 
+describe("recordGrade", () => {
+  it("copies each check's slot, expected/produced forms, features, confusion and confidence onto its fact", async () => {
+    const { recordGrade } = await import("../src/handlers.js");
+    const userId = await insertUser(pool);
+    const sCard: AttemptCard = { prompt: "Do you know how to swim?", reference: "¿Sabes nadar?", items: [{ itemId: "es:vocab:saber:verb", skill: "recall", expect: "sabes" }] };
+    const a = await createAttempt(pool, { userId, kind: "practice", cardId: "es:vocab:saber:verb", card: sCard, source: "typed", typedAnswer: "¿Conoces nadar?" });
+    const res = await recordGrade(pool, a.id, {
+      correct: false, feedback: "Use saber for skills.", grader: "test@1",
+      checks: [{ itemId: "es:vocab:saber:verb", skill: "recall", correct: false, errorTags: ["es:lexical:saber-conocer"],
+        slot: 0, expected: "sabes", produced: "conoces", confusedWith: "es:vocab:conocer:verb", features: { Person: "2" }, confidence: 0.75 }],
+    });
+    expect(res.recorded).toBe(true);
+    const [f] = await listFacts(pool, userId);
+    expect(f).toMatchObject({ slot: 0, expected: "sabes", produced: "conoces", confusedWith: "es:vocab:conocer:verb", features: { Person: "2" } });
+    expect(f.confidence).toBeCloseTo(0.75);
+    expect(await getAttempt(pool, a.id)).toMatchObject({ status: "graded", grader: "test@1" });
+  });
+});
+
 describe("gradeAnswer flow", () => {
   it("is registered under the name the web service starts it by", () => {
     expect(tasks.gradeAnswer.name).toBe("gradeAnswer");

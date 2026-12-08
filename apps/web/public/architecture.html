@@ -120,7 +120,7 @@ flowchart LR
         <tbody>
           <tr><td>dimelo-web</td><td>Web Service (Node 22)</td><td><code>apps/web</code></td><td>Serves pages and the JSON API, runs Better Auth, computes decks and progress in-process, hands writes to workflow runs.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
           <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code>, and the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
-          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables, the <code>facts</code> ledger and the <code>attempts</code> grading inbox. Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
+          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables, the <code>facts</code> ledger, <code>attempts</code> and <code>attempt_events</code>. All three of ours are append-only. Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
           <tr><td>nightly cron</td><td>Cron Job</td><td>(not written)</td><td>Workflows has no scheduler, so a cron starts <code>generateCards</code> each night.</td><td><span class="pill planned">planned</span></td></tr>
           <tr><td>dimelo-docs</td><td>Static Site</td><td><code>apps/site</code>, <code>docs/</code></td><td>"How I built and deployed this" tutorial, build log, friction log.</td><td><span class="pill built">in Blueprint</span></td></tr>
         </tbody>
@@ -175,12 +175,13 @@ sequenceDiagram
   participant P as Postgres
 
   B->>W: POST /api/attempts?cardId=… (audio/* clip) or {cardId, answer}
-  W->>P: INSERT attempts (pending, card snapshot, audio)
+  W->>P: INSERT attempts (card snapshot, audio, outcome, latency): immutable
   W->>G: startFlow("dimelo-workflows/gradeAnswer", [attemptId], {idempotencyKey: attemptId})
+  W->>P: INSERT attempt_events run_started(flowRunId)
   W-->>B: 202 {attemptId, flowRunId} (next sentence already showing)
   G->>P: step transcribe: typed text, or clip → transcriber (retry 3, 1s ×2)
   G->>G: step grade: each card item's expect text found? (retry 3)
-  G->>P: step record: markGraded + appendFacts, one transaction (once per attempt)
+  G->>P: step record: attempt_events graded + appendFacts, one transaction (unique index: once per attempt)
   B->>W: GET /api/placement/result (every 5 s while pending)
   W-->>B: {counts, level, byLevel, done}
       </pre></div>
@@ -207,7 +208,7 @@ flowchart LR
     <!-- 3 ─────────────────────────────────────────────── -->
     <section id="database">
       <h2>3. Database &amp; schema</h2>
-      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code> and <code>003_attempts.sql</code>. <code>attempts</code> is mutable (status moves once, pending → graded | failed); <code>facts</code> stays append-only.</p>
+      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code> and <code>004_append_only_attempts.sql</code>. Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: the terminal event's kind, else pending. Design: <code>docs/ledger-ai-ready.md</code>.</p>
       <div class="diagram"><pre class="mermaid">
 erDiagram
   direction LR
@@ -215,6 +216,7 @@ erDiagram
   user ||--o{ account : "signs in with"
   user ||--o{ facts : "owns (ON DELETE CASCADE)"
   user ||--o{ attempts : "answers"
+  attempts ||--o{ attempt_events : "what happened (FK, cascade)"
   attempts ||--o{ facts : "attempt_id (no FK)"
 
   user {
@@ -256,11 +258,24 @@ erDiagram
     text source "typed | spoken"
     text typed_answer
     bytea audio "short clip"
-    text transcript
-    text status "pending | graded | failed"
-    boolean correct
-    text feedback "one plain line"
-    text run_id "flow run"
+    text outcome "answered | dont_know | skipped | timeout"
+    int latency_ms "card shown to answer"
+    boolean hint_used
+    timestamptz shown_at
+    int corpus_version
+    timestamptz created_at
+  }
+  attempt_events {
+    bigint id PK "identity"
+    uuid attempt_id FK
+    text kind "run_started | transcribed | graded | failed"
+    text run_id "run_started"
+    text transcript "transcribed, latest wins"
+    boolean correct "graded"
+    text feedback "graded, one plain line"
+    text grader "graded"
+    text error "failed"
+    timestamptz created_at
   }
   facts {
     bigint id PK "identity"
@@ -277,6 +292,12 @@ erDiagram
     text grader "fake@1, manual, model id"
     text prompt
     text answer
+    smallint slot "same word or span in the answer"
+    text expected "comía"
+    text produced "comí"
+    jsonb features "UD: Tense=Imp, Person=1"
+    text confused_with "es:vocab:conocer:verb"
+    real confidence "0..1"
     timestamptz created_at
   }
       </pre></div>
@@ -284,9 +305,10 @@ erDiagram
         <div class="card">
           <h3>Why <code>facts</code> looks like this</h3>
           <ul>
-            <li><strong>Append-only.</strong> A trigger refuses every <code>UPDATE</code> and <code>TRUNCATE</code>. <code>DELETE</code> only works inside a transaction that runs <code>SET LOCAL dimelo.allow_ledger_delete = 'on'</code>, which only <code>resetFacts</code> does.</li>
+            <li><strong>Append-only.</strong> A trigger refuses every <code>UPDATE</code> and <code>TRUNCATE</code>. <code>DELETE</code> only works inside a transaction that runs <code>SET LOCAL dimelo.allow_ledger_delete = 'on'</code>, which only <code>resetFacts</code> and <code>resetAttempts</code> do. <code>attempts</code> and <code>attempt_events</code> use the same rule (<code>append_only_guard()</code>).</li>
             <li><strong>Language-agnostic.</strong> No foreign key to a corpus and no <code>CHECK</code> on skill: ids, skills and error tags are checked in code by <code>validateFact()</code> against the corpus manifest. One <code>CHECK</code> stays: <code>item_id LIKE corpus || ':%'</code>.</li>
             <li><strong>One row per (attempt, item, skill).</strong> A spoken sentence can show several words and skills; they share <code>attempt_id</code>.</li>
+            <li><strong>AI-ready detail.</strong> Facts about the same word share a <code>slot</code>, so word × grammar crossings (<em>comer</em> in the imperfect) can be queried. <code>expected</code> / <code>produced</code> say what was right versus said, <code>features</code> holds Universal Dependencies morphology, <code>confused_with</code> names the item used instead (saber → conocer), and <code>confidence</code> lets a planner ignore shaky speech grades. All nullable.</li>
           </ul>
         </div>
         <div class="card">
@@ -294,7 +316,8 @@ erDiagram
           <ul>
             <li><code>facts_user_order_idx (user_id, created_at, id)</code>: the fold's input order.</li>
             <li><code>facts_user_item_idx (user_id, item_id, skill)</code></li>
-            <li><code>facts_attempt_idx (attempt_id)</code>: everything one answer produced.</li>
+            <li><code>facts_attempt_idx (attempt_id)</code>: everything one answer produced; <code>facts_attempt_slot_idx (attempt_id, slot)</code> for word × grammar joins.</li>
+            <li><code>attempt_events_terminal_idx</code>: unique <code>(attempt_id) WHERE kind IN ('graded','failed')</code>. The at-most-once guarantee for facts on a replay.</li>
             <li><code>session_user_id_idx</code>, <code>account_user_id_idx</code> (Better Auth).</li>
           </ul>
           <h3>Not in Postgres, on purpose</h3>
@@ -308,7 +331,7 @@ listFacts(db: pg.Pool, userId: string): Promise&lt;Fact[]&gt;                 //
 resetFacts(db: pg.Pool, userId: string): Promise&lt;number&gt;               // the one sanctioned delete
 createAttempt(db, a: NewAttempt): Promise&lt;Attempt&gt;                      // audio never returned with it
 getAttempt / getAttemptAudio / listAttempts / countAttempts(db, …)
-setTranscript / setAttemptRun / markGraded / markFailed(db, id, …)      // markGraded only moves a pending attempt
+setTranscript / setAttemptRun / markGraded / markFailed(db, id, …)      // each appends an attempt_event; the first graded|failed sticks
 placementTallies(db, userId) · hasHistory(db, userId) · resetAttempts(db, userId)
 migrate(url: string): Promise&lt;void&gt;
 explainConnectionError(err): string</code></pre>
@@ -342,7 +365,7 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number; attempts: number }</code></td><td>"Reset my ledger": facts and attempts, so <code>/</code> offers the placement again.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/workflows/ping</code></td><td>–</td><td><code>{ taskRunId, status, results }</code></td><td>Round trip web → <code>dbPing</code> run → Postgres → web.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/placement</code></td><td><code>?level=A1..C2</code></td><td><code>{ title, levels: {level, description}[], sentences: {id, level, en}[] }</code></td><td>Placement script, starting one level below the self-rating. No answers sent.</td></tr>
-          <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores a pending attempt, starts <code>gradeAnswer</code> with the id only. If the start fails the attempt is marked failed.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores the attempt (immutable), starts <code>gradeAnswer</code> with the id only and appends a <code>run_started</code> event. If the start fails, a <code>failed</code> event is appended.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>?kind=placement|practice</code></td><td><code>{ counts: {pending, graded, failed}, attempts: AttemptView[] }</code></td><td>Grading status, newest first.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/placement/result</code> <span class="pill auth">auth</span></td><td>–</td><td><code>PlacementResult &amp; { counts, done }</code></td><td>Level so far: climb while each level's checked items are ≥ 70% right.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/events</code> <span class="pill planned">planned</span></td><td>SSE</td><td><code>graded</code> events</td><td>Grades land in the UI as runs finish.</td></tr>
