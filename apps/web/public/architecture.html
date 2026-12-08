@@ -119,8 +119,8 @@ flowchart LR
         <thead><tr><th>Service</th><th>Render type</th><th>Code</th><th>Job</th><th>Status</th></tr></thead>
         <tbody>
           <tr><td>dimelo-web</td><td>Web Service (Node 22)</td><td><code>apps/web</code></td><td>Serves pages and the JSON API, runs Better Auth, computes decks and progress in-process, hands writes to workflow runs.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
-          <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code>; later the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
-          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables plus <code>facts</code>. Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
+          <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code>, and the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
+          <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables, the <code>facts</code> ledger and the <code>attempts</code> grading inbox. Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
           <tr><td>nightly cron</td><td>Cron Job</td><td>(not written)</td><td>Workflows has no scheduler, so a cron starts <code>generateCards</code> each night.</td><td><span class="pill planned">planned</span></td></tr>
           <tr><td>dimelo-docs</td><td>Static Site</td><td><code>apps/site</code>, <code>docs/</code></td><td>"How I built and deployed this" tutorial, build log, friction log.</td><td><span class="pill built">in Blueprint</span></td></tr>
         </tbody>
@@ -165,8 +165,8 @@ sequenceDiagram
   P-->>T: Fact[]
       </pre></div>
 
-      <h3>Spoken answers: the <code>gradeAnswer</code> flow <span class="pill planned">planned</span></h3>
-      <p class="muted">Next milestone. The web service stores the audio, passes only the attempt id to the flow, and streams grades back over SSE as they land, possibly out of order.</p>
+      <h3>Answers: the <code>gradeAnswer</code> flow <span class="pill built">built</span></h3>
+      <p class="muted">The placement uses this today. The web service stores the clip (or typed text) as a pending attempt, passes only the attempt id to the flow, and the progress page polls <code>/api/placement/result</code> every 5 s until nothing is pending. Grades land in any order. The SSE feed for practice is still <span class="pill planned">planned</span>.</p>
       <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   participant B as Browser
@@ -174,15 +174,15 @@ sequenceDiagram
   participant G as gradeAnswer flow
   participant P as Postgres
 
-  B->>W: POST answer (audio blob, cardSeq)
-  W->>P: save audio + pending attempt
-  W->>G: startTask(gradeAnswer, [attemptId])
-  W-->>B: 202 {attemptId} (next card shows immediately)
-  G->>G: step 1 transcribe (retries)
-  G->>G: step 2 grade vs corpus (retries)
-  G->>P: step 3 appendFacts (one attempt, several facts)
-  W-->>B: SSE graded {seq, correct, explanation}
-  Note over B: session reduce({type:"graded"})<br/>miss → "whoops" notice, retry 3 cards later
+  B->>W: POST /api/attempts?cardId=… (audio/* clip) or {cardId, answer}
+  W->>P: INSERT attempts (pending, card snapshot, audio)
+  W->>G: startFlow("dimelo-workflows/gradeAnswer", [attemptId], {idempotencyKey: attemptId})
+  W-->>B: 202 {attemptId, flowRunId} (next sentence already showing)
+  G->>P: step transcribe: typed text, or clip → transcriber (retry 3, 1s ×2)
+  G->>G: step grade: each card item's expect text found? (retry 3)
+  G->>P: step record: markGraded + appendFacts, one transaction (once per attempt)
+  B->>W: GET /api/placement/result (every 5 s while pending)
+  W-->>B: {counts, level, byLevel, done}
       </pre></div>
 
       <h3>Read paths: progress and the nightly deck</h3>
@@ -207,13 +207,15 @@ flowchart LR
     <!-- 3 ─────────────────────────────────────────────── -->
     <section id="database">
       <h2>3. Database &amp; schema</h2>
-      <p class="muted">Two plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>.</p>
+      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code> and <code>003_attempts.sql</code>. <code>attempts</code> is mutable (status moves once, pending → graded | failed); <code>facts</code> stays append-only.</p>
       <div class="diagram"><pre class="mermaid">
 erDiagram
   direction LR
   user ||--o{ session : "has"
   user ||--o{ account : "signs in with"
   user ||--o{ facts : "owns (ON DELETE CASCADE)"
+  user ||--o{ attempts : "answers"
+  attempts ||--o{ facts : "attempt_id (no FK)"
 
   user {
     text id PK
@@ -244,6 +246,21 @@ erDiagram
     text identifier
     text value
     timestamptz expiresAt
+  }
+  attempts {
+    uuid id PK
+    text user_id FK
+    text kind "placement | practice"
+    text card_id "es:placement:07"
+    jsonb card "prompt, reference, level, why, items"
+    text source "typed | spoken"
+    text typed_answer
+    bytea audio "short clip"
+    text transcript
+    text status "pending | graded | failed"
+    boolean correct
+    text feedback "one plain line"
+    text run_id "flow run"
   }
   facts {
     bigint id PK "identity"
@@ -281,7 +298,7 @@ erDiagram
             <li><code>session_user_id_idx</code>, <code>account_user_id_idx</code> (Better Auth).</li>
           </ul>
           <h3>Not in Postgres, on purpose</h3>
-          <p>The corpus, cards, decks, mastery, estimates. All derived from facts plus the repo's JSON. <span class="pill planned">planned</span> an <code>attempts</code> table for spoken audio and pending state.</p>
+          <p>The corpus, cards, decks, mastery, estimates. All derived from facts plus the repo's JSON. The placement sentences live in <code>packages/corpus/data/es/placement.v1.json</code>.</p>
         </div>
       </div>
       <h3>Data access (<code>@dimelo/db</code>)</h3>
@@ -289,6 +306,10 @@ erDiagram
 appendFacts(db: pg.Pool | pg.PoolClient, facts: FactInput[]): Promise&lt;Fact[]&gt;  // one INSERT, the only write path
 listFacts(db: pg.Pool, userId: string): Promise&lt;Fact[]&gt;                 // ORDER BY created_at, id
 resetFacts(db: pg.Pool, userId: string): Promise&lt;number&gt;               // the one sanctioned delete
+createAttempt(db, a: NewAttempt): Promise&lt;Attempt&gt;                      // audio never returned with it
+getAttempt / getAttemptAudio / listAttempts / countAttempts(db, …)
+setTranscript / setAttemptRun / markGraded / markFailed(db, id, …)      // markGraded only moves a pending attempt
+placementTallies(db, userId) · hasHistory(db, userId) · resetAttempts(db, userId)
 migrate(url: string): Promise&lt;void&gt;
 explainConnectionError(err): string</code></pre>
     </section>
@@ -302,11 +323,13 @@ explainConnectionError(err): string</code></pre>
   getUser: (req: Request) =&gt; Promise&lt;SessionUser | null&gt;;   // Better Auth getSession in prod
   authHandler?: RequestHandler;                            // toNodeHandler(auth)
   startTask: (name: string, args: unknown[], attempts?: number) =&gt; Promise&lt;TaskRun&gt;;
+  startFlow: (name: string, args: unknown[], opts?: { idempotencyKey?: string }) =&gt; Promise&lt;{ flowRunId: string }&gt;;
 };
 type SessionUser = { id: string; email?: string; name?: string };</code></pre>
       <table>
         <thead><tr><th>Route</th><th>Request</th><th>Response</th><th>Does</th></tr></thead>
         <tbody>
+          <tr><td><span class="method GET">GET</span> <code>/</code></td><td>–</td><td><code>302</code></td><td>Signed out → <code>/login</code>; no facts or attempts → <code>/welcome</code> (placement); else <code>/progress</code>. Pages: <code>/login</code>, <code>/welcome</code>, <code>/progress</code>, <code>/dev</code> (old harness).</td></tr>
           <tr><td><span class="method ALL">ALL</span> <code>/api/auth/*</code></td><td>Better Auth</td><td>Better Auth</td><td>Email + password sign-up, sign-in, sign-out, session cookie. Self-hosted, no keys.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/healthz</code></td><td>–</td><td><code>{ ok: true }</code></td><td>Runs <code>SELECT 1</code>. Render health check.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/me</code> <span class="pill auth">auth</span></td><td>–</td><td><code>SessionUser</code></td><td>Who is signed in.</td></tr>
@@ -316,9 +339,12 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method GET">GET</span> <code>/api/deck</code> <span class="pill auth">auth</span></td><td><code>?size=1..50&amp;exclude=id,id</code></td><td><code>Plan &amp; { cards: (PlannedCard &amp; CardPrompt)[] }</code></td><td>Next deck from <code>schedule()</code>, in-process. Never stored.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td><code>RecordFactBody</code></td><td><code>202 { taskRunId, attemptId }</code> · <code>400 { error }</code></td><td>Validates, then starts <code>recordFacts</code>. Doesn't write the ledger itself.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td>–</td><td><code>Fact[]</code></td><td>The user's raw ledger, in fold order.</td></tr>
-          <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number }</code></td><td>"Reset my ledger".</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number; attempts: number }</code></td><td>"Reset my ledger": facts and attempts, so <code>/</code> offers the placement again.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/workflows/ping</code></td><td>–</td><td><code>{ taskRunId, status, results }</code></td><td>Round trip web → <code>dbPing</code> run → Postgres → web.</td></tr>
-          <tr><td><span class="method POST">POST</span> <code>/api/answers</code> <span class="pill planned">planned</span></td><td>audio or text, card seq</td><td><code>202 { attemptId }</code></td><td>Saves the attempt, starts <code>gradeAnswer</code>.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/placement</code></td><td><code>?level=A1..C2</code></td><td><code>{ title, levels: {level, description}[], sentences: {id, level, en}[] }</code></td><td>Placement script, starting one level below the self-rating. No answers sent.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores a pending attempt, starts <code>gradeAnswer</code> with the id only. If the start fails the attempt is marked failed.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>?kind=placement|practice</code></td><td><code>{ counts: {pending, graded, failed}, attempts: AttemptView[] }</code></td><td>Grading status, newest first.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/placement/result</code> <span class="pill auth">auth</span></td><td>–</td><td><code>PlacementResult &amp; { counts, done }</code></td><td>Level so far: climb while each level's checked items are ≥ 70% right.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/events</code> <span class="pill planned">planned</span></td><td>SSE</td><td><code>graded</code> events</td><td>Grades land in the UI as runs finish.</td></tr>
         </tbody>
       </table>
@@ -349,7 +375,7 @@ type CorpusMap = {
           <tr><td><code>dbPing</code> <span class="pill built">built</span></td><td><code>(ctx)</code></td><td>timeout 30s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, dbHost, now, facts, corpora }</code> — proves runs reach Postgres and which host they used.</td></tr>
           <tr><td><code>recordFacts</code> <span class="pill built">built</span></td><td><code>(ctx, facts: FactInput[])</code></td><td>timeout 30s · retry 3, 500ms ×2</td><td><code>{ taskRunId } &amp; RecordResult</code><br/><code>{ recorded: true; factIds } | { recorded: false; reason }</code> — bad input is returned, not thrown, so it isn't retried.</td></tr>
           <tr><td><code>generateCards</code> <span class="pill built">built</span></td><td><code>(ctx, { userId, at?, size? }: GenerateCardsArgs)</code></td><td>timeout 60s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, at, facts, cards, mix, recurringTags, bands }</code> — same deck as <code>/api/deck</code>; passing <code>at</code> makes it replayable.</td></tr>
-          <tr><td><code>gradeAnswer</code> <span class="pill planned">planned</span></td><td><code>(ctx, attemptId: string)</code></td><td>flow: transcribe → grade → append, retries per step</td><td>Facts for the attempt. Completed steps aren't re-run on replay, so STT/LLM aren't paid twice.</td></tr>
+          <tr><td><code>gradeAnswer</code> <span class="pill built">built</span> (flow)</td><td><code>(ctx: FlowContext, attemptId: string)</code></td><td>timeout 120s · steps <code>transcribe</code>, <code>grade</code> (retry 3, 1000ms ×2), <code>record</code> (retry 3, 500ms ×2); <code>markFailed</code> on a <code>StepError</code></td><td><code>{ flowRunId, attemptId, correct, feedback } &amp; RecordResult</code> or <code>{ failed: true, error }</code>. Finished steps aren't re-run on replay, and <code>record</code> writes facts at most once per attempt. Provider: <code>AI_PROVIDER=fake</code> (default).</td></tr>
         </tbody>
       </table>
       <p class="muted">The web side calls <code>startTask(name, args)</code> in <code>apps/web/src/workflows.ts</code>: <code>render.workflows.startTask(`${WORKFLOW_SLUG}/${name}`, args)</code> with exponential backoff on <code>429</code>, because root-level run triggers are rate limited and a 429 isn't queued.</p>
@@ -514,6 +540,8 @@ latentEstimate(words: AnsweredWord[], { total }): {
           <tr><td><code>RENDER_USE_LOCAL_DEV</code>, <code>RENDER_LOCAL_DEV_URL</code></td><td>web</td><td>Point the SDK at <code>render workflows dev</code> (<code>localhost:8120</code>).</td></tr>
           <tr><td><code>WORKFLOW_SLUG</code></td><td>web</td><td>Workflow service slug, default <code>dimelo-workflows</code>.</td></tr>
           <tr><td><code>PORT</code></td><td>web</td><td>Default 3000.</td></tr>
+          <tr><td><code>AI_PROVIDER</code></td><td>workflows</td><td><code>fake</code> (default, no keys). Real STT and grader providers plug in behind the same interface.</td></tr>
+          <tr><td><code>FAKE_LEARNER_LEVEL</code>, <code>FAKE_LATENCY_MS</code></td><td>workflows</td><td>The fake provider's simulated learner (default <code>B1</code>) and pretend work per answer (default <code>800-4000</code> ms), so grades land out of order.</td></tr>
         </tbody>
       </table>
 <pre><code>npm run db:setup        # docker compose Postgres on :54329 + migrations
