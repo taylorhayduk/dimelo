@@ -2,4 +2,6 @@
 // except the seeded simulator. Same facts in, same answer out.
 export * from "./mastery.js";
 export * from "./estimate.js";
+export * from "./grammar.js";
+export * from "./progress.js";
 export * from "./simulate.js";
