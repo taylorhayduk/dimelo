@@ -333,7 +333,7 @@ erDiagram
             <li><code>session_user_id_idx</code>, <code>account_user_id_idx</code> (Better Auth).</li>
           </ul>
           <h3>Not in Postgres, on purpose</h3>
-          <p>The corpus, cards, decks, mastery, estimates. All derived from facts plus the repo's JSON. The placement sentences live in <code>packages/corpus/data/es/placement.v1.json</code>.</p>
+          <p>The corpus, cards, decks, mastery, estimates. All derived from facts plus the repo's JSON. The placement steps (words, phrases, sentences) live in <code>packages/corpus/data/es/placement.v1.json</code>.</p>
         </div>
       </div>
       <h3>Data access (<code>@dimelo/db</code>)</h3>
@@ -376,10 +376,10 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method GET">GET</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td>–</td><td><code>Fact[]</code></td><td>The user's raw ledger, in fold order.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number; attempts: number }</code></td><td>"Reset my ledger": facts and attempts, so <code>/</code> offers the placement again.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/workflows/ping</code></td><td>–</td><td><code>{ taskRunId, status, results }</code></td><td>Round trip web → <code>dbPing</code> run → Postgres → web.</td></tr>
-          <tr><td><span class="method GET">GET</span> <code>/api/placement</code></td><td><code>?level=A1..C2</code></td><td><code>{ title, levels: {level, description}[], sentences: {id, level, en}[] }</code></td><td>Placement script, starting one level below the self-rating. No answers sent.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/placement</code></td><td>–</td><td><code>{ title, sentences: {id, stage: "word" | "phrase" | "sentence", level, en}[] }</code></td><td>Placement script: single words, then short phrases, then sentences, each stage climbing A1 to C1. No self-rating (the results place the learner) and no answers sent.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores the attempt (immutable), starts <code>gradeAnswer</code> with the id only and appends a <code>run_started</code> event. If the start fails, a <code>failed</code> event is appended.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>?kind=placement|practice</code></td><td><code>{ counts: {pending, graded, failed}, attempts: AttemptView[] }</code></td><td>Grading status, newest first.</td></tr>
-          <tr><td><span class="method GET">GET</span> <code>/api/placement/result</code> <span class="pill auth">auth</span></td><td>–</td><td><code>PlacementResult &amp; { counts, done }</code></td><td>Level so far: climb while each level's checked items are ≥ 70% right.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/placement/result</code> <span class="pill auth">auth</span></td><td>–</td><td><code>PlacementResult &amp; { counts, done }</code></td><td>Level so far: climb while each level's checked items (across words, phrases and sentences) are ≥ 70% right. Also the estimator's prior (<code>levelHint</code>).</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/events</code> <span class="pill planned">planned</span></td><td>SSE</td><td><code>graded</code> events</td><td>Grades land in the UI as runs finish.</td></tr>
         </tbody>
       </table>

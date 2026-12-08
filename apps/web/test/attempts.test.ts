@@ -40,12 +40,12 @@ describe("GET /", () => {
 });
 
 describe("GET /api/placement", () => {
-  it("describes every level and starts one level below the self-rating, without answers", async () => {
-    const res = await request(appWith().app).get("/api/placement?level=B2").expect(200);
-    expect(res.body.levels.map((l: { level: string }) => l.level)).toEqual(["A1", "A2", "B1", "B2", "C1", "C2"]);
-    expect(res.body.sentences[0]).toEqual({ id: expect.any(String), level: "B1", en: expect.any(String) });
-    expect(JSON.stringify(res.body)).not.toContain(corpora.es.placement!.sentences[0].es);
-    await request(appWith().app).get("/api/placement?level=Z9").expect(400);
+  it("serves words, then phrases, then sentences, without the answers", async () => {
+    const res = await request(appWith().app).get("/api/placement").expect(200);
+    expect(res.body).not.toHaveProperty("levels");
+    expect(res.body.sentences[0]).toEqual({ id: "es:placement:01", stage: "word", level: "A1", en: "house" });
+    expect(res.body.sentences.at(-1).stage).toBe("sentence");
+    expect(JSON.stringify(res.body)).not.toContain(corpora.es.placement!.sentences.at(-1)!.es);
   });
 });
 
@@ -100,7 +100,7 @@ describe("GET /api/placement/result", () => {
     const userId = await insertUser(pool);
     const { app } = appWith();
     const ids: Record<string, string> = {};
-    for (const cardId of ["es:placement:01", "es:placement:05", "es:placement:10"]) {
+    for (const cardId of ["es:placement:01", "es:placement:10", "es:placement:12"]) { // A1 word, A2 phrase, B1 phrase
       ids[cardId] = (await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId, answer: "?" })).body.attemptId;
     }
     let res = await request(app).get("/api/placement/result").set("x-test-user", userId).expect(200);

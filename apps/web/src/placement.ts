@@ -1,4 +1,4 @@
-// Placement: which sentences to show, and what level the graded answers point to.
+// Placement: what level the graded answers point to.
 import { LEVELS, type Level } from "@dimelo/corpus";
 
 export type LevelTally = { level: Level; correct: number; total: number };
@@ -14,7 +14,7 @@ export type PlacementResult = {
 export const PASS_SHARE = 0.7;
 
 /**
- * The placement level: climb from A1 while each level's sentences were mostly right
+ * The placement level: climb from A1 while each level's steps (words, phrases and sentences) were mostly right
  * (>= 70% of their checked words and grammar points). Levels below where the
  * learner started count as reached; a level they never got to stops the climb.
  * Below A1's bar is still reported as A1: it's where the course starts.

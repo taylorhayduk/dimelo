@@ -11,13 +11,6 @@
     ol.how li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; counter-increment: how; }
     ol.how li::before { content: counter(how); width: 24px; height: 24px; border-radius: 50%; background: var(--soft); color: var(--ink); font: 600 13px/24px var(--font); text-align: center; }
     ol.how b { font-weight: 600; }
-    fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-    legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
-    .lvl { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; color: var(--ink); font-size: 14px; }
-    .lvl input { position: absolute; opacity: 0; pointer-events: none; }
-    .lvl b { font-size: 16px; }
-    .lvl:has(input:checked) { border-color: var(--brand); background: var(--soft); }
-    .lvl:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 
     /* One sentence at a time: the English, Next, and the recording light. Nothing else. */
     .stage { min-height: 100%; display: grid; grid-template-rows: 1fr auto; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
@@ -35,20 +28,19 @@
   </style>
 </head>
 <body>
-<!-- 1. How it works, and a self-rating -->
+<!-- 1. How it works -->
 <main class="page" id="intro">
   <section class="card">
     <div class="brand">Dímelo</div>
     <h1>Let's find your level</h1>
     <ol class="how">
-      <li><span>You'll see <b>English sentences, one at a time</b>. Say each one in Spanish, out loud. Each one is a little harder than the last.</span></li>
+      <li><span>You'll see <b>English, one piece at a time</b>: single words first, then short phrases, then full sentences, each a little harder than the last. Say each one in Spanish, out loud.</span></li>
       <li><span><b>Don't wait for a verdict.</b> Tap Next and keep going. Every answer is graded in the background, and the results land on your progress page as they finish, not always in order.</span></li>
       <li><span>Every word and grammar point you get right or wrong becomes a <b>fact in your ledger</b>. Dímelo picks what you practise from those facts, and always asks you to produce the Spanish yourself, which is what makes it stick.</span></li>
     </ol>
-    <p class="muted small">Up to 25 sentences, about five minutes. Stop whenever you've reached your limit: that tells us something too.</p>
-    <fieldset id="levels"><legend>How's your Spanish right now?</legend></fieldset>
+    <p class="muted small">Up to 25 steps, about five minutes. No need to guess your level: your answers place you. Stop whenever you've reached your limit, which tells us something too.</p>
     <p class="error" id="error" role="alert"></p>
-    <button class="primary" id="start" disabled>Start</button>
+    <button class="primary" id="start">Start</button>
   </section>
 </main>
 
@@ -76,15 +68,6 @@ const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const s of ["intro", "stage", "done"]) $(s).hidden = s !== id; };
 
 if (!(await fetch("/api/me")).ok) location.replace("/login");
-
-// --- 1. Levels ---------------------------------------------------------------
-const intro = await (await fetch("/api/placement?level=A1")).json();
-for (const { level, description } of intro.levels) {
-  $("levels").insertAdjacentHTML("beforeend",
-    `<label class="lvl"><input type="radio" name="level" value="${level}" /><b>${level}</b><span>${description}</span></label>`);
-}
-let level;
-$("levels").onchange = (e) => { level = e.target.value; $("start").disabled = false; };
 
 // --- 2. Recording: one MediaRecorder per sentence, so each Next closes one clip ---
 let stream = null, mimeType = "", recorder = null, clipStarted = 0;
@@ -127,7 +110,7 @@ let sentences = [], i = 0;
 $("start").onclick = async () => {
   $("start").disabled = true;
   $("error").textContent = "";
-  sentences = (await (await fetch(`/api/placement?level=${level}`)).json()).sentences;
+  sentences = (await (await fetch("/api/placement")).json()).sentences;
   stream = await openMic();
   if (!stream) {
     $("rec").hidden = true;

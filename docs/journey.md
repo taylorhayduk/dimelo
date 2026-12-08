@@ -333,3 +333,13 @@ Speech recognizers and audio LLMs lean toward fluent text. Fillers are easy to k
 **Guards.** Every paid call checks the day's spend in a new `ai_usage` table before it runs and records its cost after; past `AI_DAILY_BUDGET_USD` (default $1) grading fails with a message saying so. Output tokens and clip size are capped per call. Unknown models are priced high on purpose, so the guard errs toward stopping.
 
 **Tests** run every adapter against recorded replies: what we send (blind prompt, schema, caps, no key in error messages) and how we read the answer. No test touches the network. The first live call, and a fixture set of deliberately wrong answers to compare listeners, waits for an API key.
+
+## 2026-12-08: The placement drops the level picker
+
+Taylor's call after trying it: don't ask people to guess their level. The placement now starts everyone at the bottom and ramps up in three stages: seven single words (house, then water, window, toy, ankle, fork, broom: A1 to C1 by frequency), seven short phrases ("my brother" up to "no matter how much I insist"), then eleven sentences from the old story set, A1 to C1. That's 25 steps, still one per screen, still ending whenever you tap "I've reached my limit".
+
+Words test one vocab item each. Phrases and sentences test vocab plus grammar, so the ramp covers both. The level comes from the results only: the same climb as before (each level's checked items at least 70% right), pooled across words, phrases and sentences. That level is also what anchors the vocab estimate while answers are few, so nothing downstream changed. A fake B1 learner who answers the whole ramp now reads B1 on both the placement and the vocab estimate (about 2,200 words).
+
+One thing to watch: someone who stops early has only a word and a phrase at their top level, so a single slip can drop them a level. That's fine for a first estimate, because every later answer folds into the same facts.
+
+<Screenshot name="placement-ramp" caption="The placement starts with a single word" />

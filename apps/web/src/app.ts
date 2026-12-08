@@ -7,7 +7,7 @@ import {
 } from "@dimelo/db";
 import {
   cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
-  placementPlan, SELF_LEVELS, validateFact, type Level, type SelfLevel,
+  placementPlan, validateFact, type Level,
 } from "@dimelo/corpus";
 import { schedule } from "@dimelo/fold";
 import { corpusMap, demoFacts, progressFor } from "./progress.js";
@@ -153,19 +153,15 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
 
   // ---- Placement and answers ---------------------------------------------------
 
-  // The placement script: level descriptions and the English sentences to show for a
-  // self-rating (?level=B1). Answers aren't sent: the grader has them.
-  app.get("/api/placement", (req, res) => {
+  // The placement script: words, then phrases, then sentences, each stage getting
+  // harder. No self-rating: the graded answers place the learner. Answers aren't
+  // sent: the grader has them.
+  app.get("/api/placement", (_req, res) => {
     const set = corpora[DEFAULT_CORPUS].placement;
     if (!set) return void res.status(404).json({ error: "This corpus has no placement yet." });
-    const level = (req.query.level ?? "A1") as SelfLevel;
-    if (!SELF_LEVELS.includes(level)) {
-      return void res.status(400).json({ error: `level must be one of ${SELF_LEVELS.join(", ")}` });
-    }
     res.json({
       title: set.title,
-      levels: SELF_LEVELS.map((l) => ({ level: l, description: set.levels[l] })),
-      sentences: placementPlan(level).map(({ id, level, en }) => ({ id, level, en })),
+      sentences: placementPlan().map(({ id, stage, level, en }) => ({ id, stage, level, en })),
     });
   });
 
