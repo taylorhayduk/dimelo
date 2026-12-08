@@ -1,0 +1,102 @@
+// gradeAnswer end to end, in-process: attempt row -> transcribe -> grade -> facts.
+// Uses the fake provider and a fake FlowContext; nothing talks to Render.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import type pg from "pg";
+import { createAttempt, createPool, getAttempt, listFacts, type AttemptCard } from "@dimelo/db";
+import { getPlacementSentence } from "@dimelo/corpus";
+import { createTestDatabase, fakeFlowContext, insertUser, type TestDatabase } from "@dimelo/testkit";
+import { fakeGrader, fakeTranscriber } from "../src/providers/index.js";
+
+let tdb: TestDatabase;
+let pool: pg.Pool;
+let tasks: typeof import("../src/tasks.js");
+
+const s = getPlacementSentence("es:placement:16")!; // B2: "Si tuviera más tiempo..."
+const card: AttemptCard = { prompt: s.en, reference: s.es, level: s.level, items: s.items };
+
+beforeAll(async () => {
+  tdb = await createTestDatabase();
+  pool = createPool(tdb.url);
+  process.env.DATABASE_URL = tdb.url;
+  process.env.FAKE_LATENCY_MS = "0";
+  tasks = await import("../src/tasks.js");
+});
+afterAll(async () => {
+  await tasks.closeDb();
+  await pool.end();
+  await tdb.drop();
+});
+
+describe("fake provider", () => {
+  it("grades by finding each item's expected text, accents and case ignored", async () => {
+    const g = await fakeGrader().grade({ transcript: "SI TUVIERA mas tiempo me quedaria aqui un ano", card });
+    expect(g.correct).toBe(false);
+    const byId = Object.fromEntries(g.checks.map((c) => [c.itemId, c]));
+    expect(byId["es:gram:si-unreal-present"].correct).toBe(true);
+    expect(byId["es:vocab:entero:adjective"]).toMatchObject({ correct: false, errorTags: ["es:lexical:not-said"] });
+    expect(g.feedback).toContain(s.es);
+  });
+
+  it("transcribes the same attempt the same way every time, and a stronger learner misses less", async () => {
+    const b1 = fakeTranscriber({ learnerLevel: "B1", latencyMs: "0" });
+    const c1 = fakeTranscriber({ learnerLevel: "C1", latencyMs: "0" });
+    const audio = Buffer.alloc(1);
+    let b1Right = 0, c1Right = 0;
+    for (let i = 0; i < 40; i++) {
+      const attemptId = `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`;
+      const t = await b1.transcribe({ attemptId, audio, audioType: "audio/webm", card });
+      expect(await b1.transcribe({ attemptId, audio, audioType: "audio/webm", card })).toBe(t);
+      if ((await fakeGrader().grade({ transcript: t, card })).correct) b1Right++;
+      const t2 = await c1.transcribe({ attemptId, audio, audioType: "audio/webm", card });
+      if ((await fakeGrader().grade({ transcript: t2, card })).correct) c1Right++;
+    }
+    expect(c1Right).toBeGreaterThan(b1Right);
+  });
+});
+
+describe("gradeAnswer flow", () => {
+  it("is registered under the name the web service starts it by", () => {
+    expect(tasks.gradeAnswer.name).toBe("gradeAnswer");
+  });
+
+  it("grades a typed answer into one fact per checked item and marks the attempt graded", async () => {
+    const userId = await insertUser(pool);
+    const a = await createAttempt(pool, { userId, kind: "placement", cardId: s.id, card, source: "typed", typedAnswer: s.es });
+    const { ctx, stepNames } = fakeFlowContext({ flowRunId: "frn-1" });
+
+    const res = await tasks.gradeAnswer.func(ctx as never, a.id);
+
+    expect(stepNames()).toEqual(["transcribe", "grade", "record"]);
+    expect(res).toMatchObject({ flowRunId: "frn-1", attemptId: a.id, correct: true, recorded: true });
+    const facts = await listFacts(pool, userId);
+    expect(facts.map((f) => f.itemId).sort()).toEqual(s.items.map((i) => i.itemId).sort());
+    expect(facts.every((f) => f.correct && f.attemptId === a.id && f.source === "typed" && f.grader === "fake@1")).toBe(true);
+    expect(await getAttempt(pool, a.id)).toMatchObject({ status: "graded", correct: true, feedback: "Spot on.", transcript: s.es });
+  });
+
+  it("grades a spoken answer from its clip and never writes facts twice on a replay", async () => {
+    const userId = await insertUser(pool);
+    const a = await createAttempt(pool, { userId, kind: "placement", cardId: s.id, card, source: "spoken", audio: Buffer.from("RIFF"), audioType: "audio/webm" });
+
+    await tasks.gradeAnswer.func(fakeFlowContext().ctx as never, a.id);
+    const again = await tasks.gradeAnswer.func(fakeFlowContext().ctx as never, a.id);
+
+    expect(again).toMatchObject({ recorded: false, reason: "Already graded." });
+    const facts = await listFacts(pool, userId);
+    expect(facts).toHaveLength(s.items.length);
+    expect(facts[0].grader).toBe("fake@1");
+    expect((await getAttempt(pool, a.id))!.transcript).toBeTruthy();
+  });
+
+  it("retries a flaky transcription, and marks the attempt failed when it never works", async () => {
+    const userId = await insertUser(pool);
+    const flaky = await createAttempt(pool, { userId, kind: "practice", cardId: s.id, card, source: "typed", typedAnswer: s.es });
+    expect(await tasks.gradeAnswer.func(fakeFlowContext({ failSteps: { transcribe: 2 } }).ctx as never, flaky.id)).toMatchObject({ recorded: true });
+
+    const dead = await createAttempt(pool, { userId, kind: "practice", cardId: s.id, card, source: "typed", typedAnswer: s.es });
+    const { ctx, stepNames } = fakeFlowContext({ failSteps: { transcribe: 9 } });
+    expect(await tasks.gradeAnswer.func(ctx as never, dead.id)).toMatchObject({ failed: true });
+    expect(stepNames()).toEqual(["transcribe", "markFailed"]);
+    expect((await getAttempt(pool, dead.id))!.status).toBe("failed");
+  });
+});

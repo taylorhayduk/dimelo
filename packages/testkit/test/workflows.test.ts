@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { task, flow } from "@renderinc/sdk/workflows";
+import { flow, StepError, task } from "@renderinc/sdk/workflows";
 import { fakeTaskContext, fakeFlowContext } from "../src/workflows.js";
 
 const square = task({ name: "square" }, (_ctx, n: number) => n * n);
@@ -26,5 +26,12 @@ describe("fake workflow contexts", () => {
 
     const bad = fakeFlowContext({ failSteps: { transcribe: 1 } });
     await expect(pipeline.func(bad.ctx as never, 5)).rejects.toThrow(/transcribe/);
+  });
+
+  it("retries a failing step up to its retry policy, then throws a StepError", async () => {
+    const flaky = fakeFlowContext({ failSteps: { s: 2 } });
+    expect(await flaky.ctx.step("s", () => "ok", { retry: { maxRetries: 2, waitDurationMs: 0 } })).toBe("ok");
+    const dead = fakeFlowContext({ failSteps: { s: 3 } });
+    await expect(dead.ctx.step("s", () => "ok", { retry: { maxRetries: 2, waitDurationMs: 0 } })).rejects.toBeInstanceOf(StepError);
   });
 });

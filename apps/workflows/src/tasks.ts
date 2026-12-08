@@ -1,10 +1,13 @@
-import { task, type TaskContext } from "@renderinc/sdk/workflows";
+import { flow, StepError, task, type FlowContext, type Retry, type TaskContext } from "@renderinc/sdk/workflows";
 import { createPool, type FactInput } from "@dimelo/db";
 import * as handlers from "./handlers.js";
+import { providersFromEnv, type Providers } from "./providers/index.js";
 
 // One pool per task process, created lazily so importing this file needs no database.
 let pool: ReturnType<typeof createPool> | undefined;
 const db = () => (pool ??= createPool());
+let providers: Providers | undefined;
+const ai = () => (providers ??= providersFromEnv());
 
 /** Close the task process's pool. Tests call it before dropping their database. */
 export async function closeDb() {
@@ -45,5 +48,31 @@ export const generateCards = task(
   { name: "generateCards", timeoutSeconds: 60, retry: { maxRetries: 2, waitDurationMs: 1000, backoffScaling: 2 } },
   async function generateCards(ctx: TaskContext, args: handlers.GenerateCardsArgs) {
     return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.generateCards(db(), args)) };
+  },
+);
+
+// Transcription and grading call outside services (or will): retry them with backoff.
+const AI_RETRY: Retry = { maxRetries: 3, waitDurationMs: 1000, backoffScaling: 2 };
+const DB_RETRY: Retry = { maxRetries: 3, waitDurationMs: 500, backoffScaling: 2 };
+
+/**
+ * Grade one answer: transcribe -> grade -> append facts. Started by the web service
+ * with the attempt id only (the audio stays in Postgres; run args are capped at 4 MB).
+ * Each step's result is recorded, so a replay doesn't pay twice for a finished step,
+ * and recordGrade writes facts at most once per attempt.
+ */
+export const gradeAnswer = flow(
+  { name: "gradeAnswer", timeoutSeconds: 120 },
+  async function gradeAnswer(ctx: FlowContext, attemptId: string) {
+    try {
+      const { transcript } = await ctx.step("transcribe", (id: string) => handlers.transcribeAttempt(db(), ai(), id), [attemptId], { retry: AI_RETRY });
+      const grade = await ctx.step("grade", (id: string, t: string) => handlers.gradeAttempt(db(), ai(), id, t), [attemptId, transcript], { retry: AI_RETRY });
+      const saved = await ctx.step("record", (id: string, g: typeof grade) => handlers.recordGrade(db(), id, g), [attemptId, grade], { retry: DB_RETRY });
+      return { flowRunId: ctx.metadata.flowRunId, attemptId, correct: grade.correct, feedback: grade.feedback, ...saved };
+    } catch (err) {
+      if (!(err instanceof StepError)) throw err;
+      await ctx.step("markFailed", (id: string, msg: string) => handlers.failAttempt(db(), id, msg), [attemptId, err.message], { retry: DB_RETRY });
+      return { flowRunId: ctx.metadata.flowRunId, attemptId, failed: true as const, error: err.message };
+    }
   },
 );

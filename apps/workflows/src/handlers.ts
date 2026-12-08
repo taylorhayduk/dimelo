@@ -1,8 +1,11 @@
 // Task bodies as plain functions: no SDK, no Render. tasks.ts registers them,
 // and tests call them directly with a pool pointed at a throwaway database.
 import type pg from "pg";
-import { appendFacts, listFacts, type FactInput } from "@dimelo/db";
-import { cardPrompt, corpora, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
+import {
+  appendFacts, getAttempt, getAttemptAudio, listFacts, markFailed, markGraded, setTranscript, type FactInput,
+} from "@dimelo/db";
+import { cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
+import type { Grade, Providers } from "./providers/index.js";
 import { schedule } from "@dimelo/fold";
 
 export async function dbPing(db: pg.Pool) {
@@ -65,4 +68,78 @@ export async function generateCards(db: pg.Pool, { userId, at, size }: GenerateC
     recurringTags: plan.recurringTags,
     bands: plan.bands,
   };
+}
+
+// ---- gradeAnswer: one answer -> transcript -> grade -> facts -------------------
+// Each function is one step of the gradeAnswer flow. Steps' results are recorded by
+// Render, so a replay after a crash doesn't transcribe or grade (pay) again.
+
+/** Thrown for an answer that can never be graded, so retrying is pointless. */
+export class UngradableError extends Error {}
+
+/** Step 1. Typed answers pass straight through; audio goes to the transcriber. */
+export async function transcribeAttempt(db: pg.Pool, ai: Providers, attemptId: string): Promise<{ transcript: string }> {
+  const attempt = await getAttempt(db, attemptId);
+  if (!attempt) throw new UngradableError(`No attempt ${attemptId}`);
+  if (attempt.transcript !== null) return { transcript: attempt.transcript };
+  let transcript: string;
+  if (attempt.source === "typed") {
+    transcript = attempt.typedAnswer ?? "";
+  } else {
+    const clip = await getAttemptAudio(db, attemptId);
+    if (!clip) throw new UngradableError(`Attempt ${attemptId} has no audio`);
+    transcript = await ai.transcriber.transcribe({ attemptId, audio: clip.audio, audioType: clip.audioType, card: attempt.card });
+  }
+  await setTranscript(db, attemptId, transcript);
+  return { transcript };
+}
+
+/** Step 2. Decide which of the card's items the answer got right. */
+export async function gradeAttempt(db: pg.Pool, ai: Providers, attemptId: string, transcript: string): Promise<Grade & { grader: string }> {
+  const attempt = await getAttempt(db, attemptId);
+  if (!attempt) throw new UngradableError(`No attempt ${attemptId}`);
+  const grade = await ai.grader.grade({ transcript, card: attempt.card });
+  const grader = attempt.source === "spoken" && ai.transcriber.name !== ai.grader.name
+    ? `${ai.transcriber.name}+${ai.grader.name}`
+    : ai.grader.name;
+  return { ...grade, grader };
+}
+
+/**
+ * Step 3. Append one fact per checked item and mark the attempt graded, in one
+ * transaction. If the attempt was already graded (a replay), nothing is written.
+ */
+export async function recordGrade(db: pg.Pool, attemptId: string, grade: Grade & { grader: string }): Promise<RecordResult> {
+  const attempt = await getAttempt(db, attemptId);
+  if (!attempt) return { recorded: false, reason: `No attempt ${attemptId}` };
+  const facts: FactInput[] = grade.checks.map((c) => ({
+    userId: attempt.userId, attemptId, itemId: c.itemId, skill: c.skill, correct: c.correct, errorTags: c.errorTags,
+    corpusVersion: corpora[corpusOf(c.itemId)].manifest.version, source: attempt.source, grader: grade.grader,
+    prompt: attempt.card.prompt, answer: attempt.transcript,
+  }));
+  for (const f of facts) {
+    const problem = validateFact(f);
+    if (problem) return { recorded: false, reason: problem };
+  }
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    if (!(await markGraded(client, attemptId, { correct: grade.correct, feedback: grade.feedback }))) {
+      await client.query("ROLLBACK");
+      return { recorded: false, reason: "Already graded." };
+    }
+    const saved = await appendFacts(client, facts);
+    await client.query("COMMIT");
+    return { recorded: true, factIds: saved.map((f) => f.id) };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** When a step fails for good: the UI stops waiting and says so. */
+export async function failAttempt(db: pg.Pool, attemptId: string, error: string): Promise<void> {
+  await markFailed(db, attemptId, error);
 }
