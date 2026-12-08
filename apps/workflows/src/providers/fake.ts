@@ -57,11 +57,13 @@ export function fakeGrader(): Grader {
     name: "fake@1",
     async grade({ transcript, card }) {
       const said = normalizeAnswer(transcript);
-      const checks = card.items.map((c) => {
+      // Each check gets its own slot, and expected/produced from the card's expect
+      // text: the fake can't tell which words belong together, a model grader can.
+      const checks = card.items.map((c, slot) => {
         const correct = said.includes(c.expect);
         const item = getItem(c.itemId);
         const errorTags = correct ? [] : item?.type === "gram" ? item.errorTags.slice(0, 1) : [`${c.itemId.split(":")[0]}:lexical:not-said`];
-        return { itemId: c.itemId, skill: c.skill, correct, errorTags };
+        return { itemId: c.itemId, skill: c.skill, correct, errorTags, slot, expected: c.expect, produced: correct ? c.expect : null };
       });
       return { correct: checks.every((c) => c.correct), feedback: feedback(card, checks), checks };
     },
