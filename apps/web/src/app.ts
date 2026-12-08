@@ -2,7 +2,8 @@ import express, { type NextFunction, type Request, type RequestHandler, type Res
 import type pg from "pg";
 import { randomUUID } from "node:crypto";
 import { listFacts, resetFacts, type FactInput } from "@dimelo/db";
-import { corpora, corpusOf, DEFAULT_CORPUS, LEVELS, validateFact, type Level } from "@dimelo/corpus";
+import { cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, LEVELS, validateFact, type Level } from "@dimelo/corpus";
+import { schedule } from "@dimelo/fold";
 import { corpusMap, demoFacts, progressFor } from "./progress.js";
 import { WorkflowsUnreachableError, type startTask as StartTask } from "./workflows.js";
 
@@ -106,6 +107,17 @@ export function createApp({ pool, getUser, authHandler, startTask }: AppDeps) {
 
   app.get("/api/facts", requireUser, async (req, res) => {
     res.json(await listFacts(pool, (req as Authed).user.id));
+  });
+
+  // The next deck, computed in-process from the fold: it's a pure function of the
+  // user's facts and the time, so starting a session never waits on a workflow run.
+  // ?size=20 (1-50), ?exclude=id,id for cards already queued in the open session.
+  app.get("/api/deck", requireUser, async (req, res) => {
+    const size = Math.min(Math.max(Number(req.query.size ?? 20) || 20, 1), 50);
+    const exclude = new Set(String(req.query.exclude ?? "").split(",").filter(Boolean));
+    const facts = await listFacts(pool, (req as Authed).user.id);
+    const plan = schedule(corpora[DEFAULT_CORPUS], facts, new Date(), { size, exclude });
+    res.json({ ...plan, cards: plan.cards.map((c) => ({ ...c, ...cardPrompt(c.itemId)! })) });
   });
 
   app.post("/api/ledger/reset", requireUser, async (req, res) => {

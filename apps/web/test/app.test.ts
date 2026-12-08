@@ -144,3 +144,21 @@ describe("workflows wiring", () => {
     expect(res.body.error).toMatch(/workflow/i);
   });
 });
+
+describe("GET /api/deck", () => {
+  it("needs a user, then serves a deck with prompts and reasons", async () => {
+    const app = appWith().app;
+    await request(app).get("/api/deck").expect(401);
+    const res = await request(app).get("/api/deck?size=8").set("x-test-user", userId).expect(200);
+    expect(res.body.cards).toHaveLength(8);
+    for (const c of res.body.cards) {
+      expect(c).toHaveProperty("prompt");
+      expect(c).toHaveProperty("answer");
+      expect(c.why.kind).toBe(c.kind);
+    }
+    const first = res.body.cards[0].itemId;
+    const again = await request(app).get(`/api/deck?size=8&exclude=${encodeURIComponent(first)}`).set("x-test-user", userId).expect(200);
+    expect(again.body.cards.map((c: { itemId: string }) => c.itemId)).not.toContain(first);
+  });
+});
+

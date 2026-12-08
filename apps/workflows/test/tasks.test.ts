@@ -24,6 +24,7 @@ describe("registered tasks", () => {
     // apps/web calls startTask(`${WORKFLOW_SLUG}/<name>`): a rename here breaks it silently.
     expect(tasks.dbPing.name).toBe("dbPing");
     expect(tasks.recordFacts.name).toBe("recordFacts");
+    expect(tasks.generateCards.name).toBe("generateCards");
   });
 
   it("dbPing returns its run id and reaches Postgres", async () => {

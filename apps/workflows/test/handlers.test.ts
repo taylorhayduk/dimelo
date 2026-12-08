@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type pg from "pg";
 import { createPool, listFacts } from "@dimelo/db";
 import { anyVocabItemId, createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
-import { dbPing, recordFacts } from "../src/handlers.js";
+import { dbPing, generateCards, recordFacts } from "../src/handlers.js";
 
 let tdb: TestDatabase;
 let pool: pg.Pool;
@@ -55,5 +55,18 @@ describe("handlers", () => {
 
   it("recordFacts rejects an empty attempt", async () => {
     expect(await recordFacts(pool, [])).toEqual({ recorded: false, reason: "No facts to record." });
+  });
+
+  it("generateCards plans a deck from the user's facts, the same every time", async () => {
+    const userId = await insertUser(pool);
+    const itemId = await anyVocabItemId();
+    await recordFacts(pool, [factInput({ userId, itemId, correct: false })]);
+    const at = new Date(Date.now() + 60_000).toISOString();
+    const deck = await generateCards(pool, { userId, at, size: 10 });
+    expect(deck.facts).toBe(1);
+    expect(deck.cards).toHaveLength(10);
+    expect(deck.cards.find((c) => c.itemId === itemId)).toMatchObject({ kind: "learn", why: { kind: "learn" } });
+    for (const c of deck.cards) expect(c.prompt).toBeTruthy();
+    expect(await generateCards(pool, { userId, at, size: 10 })).toEqual(deck);
   });
 });

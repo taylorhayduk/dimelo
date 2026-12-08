@@ -1,8 +1,9 @@
 // Task bodies as plain functions: no SDK, no Render. tasks.ts registers them,
 // and tests call them directly with a pool pointed at a throwaway database.
 import type pg from "pg";
-import { appendFacts, type FactInput } from "@dimelo/db";
-import { corpora, validateFact } from "@dimelo/corpus";
+import { appendFacts, listFacts, type FactInput } from "@dimelo/db";
+import { cardPrompt, corpora, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
+import { schedule } from "@dimelo/fold";
 
 export async function dbPing(db: pg.Pool) {
   const host = new URL(process.env.DATABASE_URL ?? "postgres://unset").hostname;
@@ -38,4 +39,30 @@ export async function recordFacts(db: pg.Pool, facts: FactInput[]): Promise<Reco
   }
   const saved = await appendFacts(db, facts);
   return { recorded: true, factIds: saved.map((f) => f.id) };
+}
+
+export interface GenerateCardsArgs {
+  userId: string;
+  /** ISO time to plan for. Default: now. Passing it makes a run replayable. */
+  at?: string;
+  size?: number;
+}
+
+/**
+ * Build a deck from the user's facts: a pure schedule over the fold, plus each
+ * card's prompt. Nothing is stored: the same facts and time give the same deck, so
+ * the web service can compute it too, and any deck can be replayed later.
+ */
+export async function generateCards(db: pg.Pool, { userId, at, size }: GenerateCardsArgs) {
+  const now = at ? new Date(at) : new Date();
+  const facts = await listFacts(db, userId);
+  const plan = schedule(corpora[DEFAULT_CORPUS], facts, now, { size });
+  return {
+    at: now.toISOString(),
+    facts: facts.length,
+    cards: plan.cards.map((c) => ({ ...c, ...cardPrompt(c.itemId)! })),
+    mix: plan.mix,
+    recurringTags: plan.recurringTags,
+    bands: plan.bands,
+  };
 }

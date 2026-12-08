@@ -35,3 +35,15 @@ export const recordFacts = task(
     return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.recordFacts(db(), facts)) };
   },
 );
+
+/**
+ * Plan a deck from the fold. The nightly cron starts this so tomorrow's first
+ * session is ready (and, later, so a model can write richer prompts offline).
+ * Takes a user id, never the ledger itself.
+ */
+export const generateCards = task(
+  { name: "generateCards", timeoutSeconds: 60, retry: { maxRetries: 2, waitDurationMs: 1000, backoffScaling: 2 } },
+  async function generateCards(ctx: TaskContext, args: handlers.GenerateCardsArgs) {
+    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.generateCards(db(), args)) };
+  },
+);
