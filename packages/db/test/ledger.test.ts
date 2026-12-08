@@ -26,12 +26,12 @@ describe("migrate", () => {
     expect(await migrate(tdb.url)).toEqual([]);
   });
 
-  it("keeps the corpus out of Postgres: the only app tables are facts, attempts and attempt events", async () => {
+  it("keeps the corpus out of Postgres: the only app tables are facts, attempts, attempt events and AI spend", async () => {
     const { rows } = await pool.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
          AND table_name NOT IN ('user', 'session', 'account', 'verification', 'schema_migrations') ORDER BY 1`,
     );
-    expect(rows.map((r) => r.table_name)).toEqual(["attempt_events", "attempts", "facts"]);
+    expect(rows.map((r) => r.table_name)).toEqual(["ai_usage", "attempt_events", "attempts", "facts"]);
   });
 });
 
