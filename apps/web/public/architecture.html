@@ -166,7 +166,7 @@ sequenceDiagram
       </pre></div>
 
       <h3>Answers: the <code>gradeAnswer</code> flow <span class="pill built">built</span></h3>
-      <p class="muted">The placement and the practice page both use this. The web service stores the clip (or typed text, or an "I don't know") as an attempt, passes only the attempt id to the flow, and returns 202. The progress page polls <code>/api/placement/result</code> every 5 s; the practice page polls <code>/api/attempts?kind=practice</code> every 1.5 s while any of its answers are pending and feeds each grade into the session reducer. Grades land in any order. An "I don't know" skips the model: transcribe and grade decide by rule (<code>rule@1</code>: every item missed). An SSE feed instead of polling is still <span class="pill planned">planned</span>.</p>
+      <p class="muted">The placement and the practice page both use this. The web service stores the clip (or typed text, or an "I don't know") as an attempt, passes only the attempt id to the flow, and returns 202. The progress page polls <code>/api/placement/result</code> every 5 s; the practice page polls <code>/api/attempts?kind=practice</code> every 1.5 s while any of its answers are pending and feeds each grade into the session reducer. A miss shuffles a correction card in after the card on screen; "Got it" appends a <code>correction_seen</code> event (<code>POST /api/attempts/:id/seen</code>) and the reducer re-queues the item to be tested again. Grades land in any order. An "I don't know" skips the model: transcribe and grade decide by rule (<code>rule@1</code>: every item missed). An SSE feed instead of polling is still <span class="pill planned">planned</span>.</p>
       <div class="diagram"><pre class="mermaid">
 sequenceDiagram
   participant B as Browser
@@ -208,7 +208,7 @@ flowchart LR
     <!-- 3 ─────────────────────────────────────────────── -->
     <section id="database">
       <h2>3. Database &amp; schema</h2>
-      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code>, <code>004_append_only_attempts.sql</code> and <code>005_ai_usage.sql</code> (one row per paid model call, so the workflow stops at <code>AI_DAILY_BUDGET_USD</code>; not part of the ledger, safe to delete). <code>006_retryable_failures.sql</code> makes a failed run non-final: the saved answer can be graded again (<code>POST /api/attempts/regrade</code>, <code>npm run regrade</code>), and only <code>graded</code> is once per attempt. Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: graded if there is a graded event, else the latest of failed and run_started (a new run after a failure is pending again). Design: <code>docs/ledger-ai-ready.md</code>.</p>
+      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code>, <code>004_append_only_attempts.sql</code> and <code>005_ai_usage.sql</code> (one row per paid model call, so the workflow stops at <code>AI_DAILY_BUDGET_USD</code>; not part of the ledger, safe to delete). <code>006_retryable_failures.sql</code> makes a failed run non-final: the saved answer can be graded again (<code>POST /api/attempts/regrade</code>, <code>npm run regrade</code>), and only <code>graded</code> is once per attempt. <code>007_correction_seen.sql</code> adds the <code>correction_seen</code> event ("Got it" on a correction card, once per attempt). Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: graded if there is a graded event, else the latest of failed and run_started (a new run after a failure is pending again). Design: <code>docs/ledger-ai-ready.md</code>.</p>
       <div class="diagram"><pre class="mermaid">
 erDiagram
   direction LR
@@ -268,7 +268,7 @@ erDiagram
   attempt_events {
     bigint id PK "identity"
     uuid attempt_id FK
-    text kind "run_started | transcribed | graded | failed"
+    text kind "run_started | transcribed | graded | failed | correction_seen"
     text run_id "run_started"
     text transcript "transcribed, latest wins"
     boolean correct "graded"
@@ -378,6 +378,7 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method GET">GET</span> <code>/api/workflows/ping</code></td><td>–</td><td><code>{ taskRunId, status, results }</code></td><td>Round trip web → <code>dbPing</code> run → Postgres → web.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/placement</code></td><td>–</td><td><code>{ title, sentences: {id, stage: "word" | "phrase" | "sentence", level, en}[] }</code></td><td>Placement script: single words, then short phrases, then sentences, each stage climbing A1 to C1. No self-rating (the results place the learner) and no answers sent.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>{ cardId, answer }</code>, <code>{ cardId, outcome: "dont_know", source? }</code>, or an <code>audio/*</code> body with <code>?cardId=</code> (≤ 5 MB). Optional, as fields or query params: <code>latencyMs</code>, <code>hintUsed</code>, <code>shownAt</code>, <code>why</code> (card kind or <code>retry</code>)</td><td><code>202 { attemptId, flowRunId, status }</code> · <code>400</code> · <code>503</code></td><td>Stores the attempt (immutable), starts <code>gradeAnswer</code> with the id only and appends a <code>run_started</code> event. If the start fails, a <code>failed</code> event is appended.</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/attempts/:id/seen</code> <span class="pill auth">auth</span></td><td>–</td><td><code>201 { recorded: true }</code> · <code>200 { recorded: false }</code></td><td>"Got it" on a correction card: appends <code>correction_seen</code> to the caller's attempt, once. The only event allowed after <code>graded</code> (migration <code>007_correction_seen.sql</code>).</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/attempts</code> <span class="pill auth">auth</span></td><td><code>?kind=placement|practice</code></td><td><code>{ counts: {pending, graded, failed}, attempts: AttemptView[] }</code></td><td>Grading status, newest first.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/placement/result</code> <span class="pill auth">auth</span></td><td>–</td><td><code>PlacementResult &amp; { counts, done }</code></td><td>Level so far: climb while each level's checked items (across words, phrases and sentences) are ≥ 70% right. Also the estimator's prior (<code>levelHint</code>).</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/events</code> <span class="pill planned">planned</span></td><td>SSE</td><td><code>graded</code> events</td><td>Grades land in the UI as runs finish.</td></tr>
@@ -461,7 +462,7 @@ corpusOf("es:vocab:casa:noun") === "es"</code></pre>
             <li><code>estimate.ts</code>: known-word estimate. Default <code>latentEstimate</code>: slip/guess model over every answer, logistic curve over log rank, fit by EM. <code>scripts/compare-estimators.ts</code> compares it with the band, isotonic and anchored methods.</li>
             <li><code>grammar.ts</code>, <code>progress.ts</code>: levels for the progress page.</li>
             <li><code>schedule.ts</code>: the deck: review / learn / probe / grammar, each card with a <code>why</code>.</li>
-            <li><code>session.ts</code>: the practice session reducer (pending → graded, retries). The practice page imports this same file in the browser, types stripped by <code>GET /js/session.js</code>.</li>
+            <li><code>session.ts</code>: the practice session reducer (pending → graded; a miss shuffles in a correction card, "Got it" re-queues one retest). The practice page imports this same file in the browser, types stripped by <code>GET /js/session.js</code>.</li>
             <li><code>simulate.ts</code>: seeded learner for demos and tests.</li>
           </ul>
         </div>

@@ -359,3 +359,9 @@ Either way the learner never waits. Each answer goes to `POST /api/attempts`, wh
 **"I don't know" is a fact too.** The button counts as a miss straight away, so the answer shows and the card is re-queued without waiting. It's still saved as an attempt (`outcome = dont_know`) and still goes through `gradeAnswer`, so only the workflow ever writes the ledger. Its transcribe and grade steps decide by rule (`rule@1`: every item missed, nothing produced) with no model call, so it costs nothing. Every practice attempt also records `latency_ms` (card shown → first keystroke or start of recording), `hint_used`, `shown_at` and the card's `why`. Those are the signals the AI-ready ledger asked for: a quick right answer and a slow, hinted one aren't the same fact.
 
 <Screenshot name="practice-typed" caption="Practice: typed answers, with grades landing out of order" />
+
+### Follow-up: corrections instead of a results list
+
+Taylor tried it and found it clunky: the list of every answer with its grade, plus the "Whoops" pop-ups, pulled attention away from the card. Both are gone. Now a wrong answer becomes a **correction card**, shuffled into the queue right after the card you're on (so nothing changes under you mid-answer). It shows the English, what you said (crossed out; for speech, the transcript), the right Spanish and the grader's one line, with a single **Got it** button. "I don't know" brings the correction up as the very next card.
+
+Pressing Got it does two things. It appends a `correction_seen` event to the missed attempt (migration 007; the only event allowed after a grade, once per attempt), so the ledger can tell "missed and read the answer" from "missed and moved on". And it puts the item back in the queue as the third test card from there (other corrections don't count toward that gap), to be produced again from memory. That's still one retest per item per round, and the screen holds one card at a time.

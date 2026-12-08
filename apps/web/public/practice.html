@@ -43,27 +43,15 @@
     .talk.on { background: var(--rec); transform: scale(1.06); box-shadow: 0 0 0 10px color-mix(in srgb, var(--rec) 18%, transparent); }
     .talkhelp { text-align: center; font-size: 13px; color: var(--muted); }
 
-    /* "Whoops" notices: the answer right after a miss, and a promise it comes back. */
-    .notices { display: grid; gap: 8px; }
-    .notice { border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; padding: 10px 14px; font-size: 14px; display: grid; gap: 2px; animation: in .2s ease; }
-    .notice b { font-size: 16px; }
-    .notice .muted { font-size: 13px; }
+    /* Correction card: shuffled in after a miss. Read it, press Got it. */
+    .tag.fix { background: var(--accent); color: var(--surface); }
+    .fix-box { display: grid; gap: 10px; }
+    .said { font-size: 15px; color: var(--muted); }
+    .said s { text-decoration-color: var(--accent); }
+    .es { font: 600 clamp(26px, 5.5vw, 36px)/1.2 var(--font); color: var(--brand); margin: 0; }
+    .explain { font-size: 14px; color: var(--muted); }
     @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
-
-    /* Answers, newest first. */
-    .answers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-    .answers li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; animation: in .2s ease; }
-    .answers .q { font-weight: 600; }
-    .answers .said { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .answers .fb { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
-    .chip { font: 600 12px var(--font); padding: 3px 10px; border-radius: 99px; white-space: nowrap; grid-row: span 2; }
-    .chip.pending { background: var(--line); color: var(--muted); }
-    .chip.pending::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; vertical-align: -1px; animation: spin .9s linear infinite; }
-    .chip.correct { background: var(--brand); color: var(--brand-ink); }
-    .chip.missed, .chip.skipped { background: var(--accent); color: var(--surface); }
-    .chip.failed { background: none; border: 1px solid var(--rec); color: var(--rec); }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .chip.pending::before, .notice, .answers li { animation: none; } .en, .talk, .meter i { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .en, .talk, .meter i { transition: none; } }
 
     /* End of round */
     .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; }
@@ -107,6 +95,13 @@
     </div>
     <p class="hint" id="hintText" hidden></p>
 
+    <div class="fix-box" id="fixBox" hidden>
+      <p class="said" id="fixSaid"></p>
+      <p class="es" id="fixEs" lang="es"></p>
+      <p class="explain" id="fixWhy"></p>
+      <button class="primary" type="button" id="gotIt">Got it</button>
+    </div>
+
     <div class="answer" id="typedBox">
       <form class="row" id="typedForm">
         <input type="text" id="typed" placeholder="En español…" autocomplete="off" autocapitalize="off" spellcheck="false" lang="es" aria-label="Your answer in Spanish" />
@@ -119,13 +114,11 @@
       <p class="talkhelp" id="talkHelp">Hold the button (or <kbd>Space</kbd>), say it in Spanish, let go.</p>
     </div>
 
-    <div class="foot">
+    <div class="foot" id="foot">
       <button class="link" type="button" id="hint" hidden>Show a hint</button>
       <button class="link" type="button" id="dunno">I don't know</button>
     </div>
   </section>
-
-  <div class="notices" id="notices" aria-live="polite"></div>
 
   <!-- End of round -->
   <section class="panel" id="reviewPanel" hidden>
@@ -140,12 +133,6 @@
       <button class="primary" type="button" id="again">Another round</button>
       <a href="/progress"><button type="button" tabindex="-1">See progress</button></a>
     </div>
-  </section>
-
-  <section class="group" id="answersBox" hidden>
-    <h2>Your answers</h2>
-    <p class="muted small">Graded in the background. Results land as they finish, not always in order.</p>
-    <ul class="answers" id="answers"></ul>
   </section>
 </div>
 
@@ -163,9 +150,8 @@ if (!(await fetch("/api/me")).ok) location.replace("/login");
 let state = null;          // the session reducer's state
 let cards = new Map();     // itemId -> deck card { prompt, answer, hint, kind, why }
 let shown = null;          // { seq, at: Date, t0: ms, firstInput: ms | null, hintUsed }
-const answers = new Map(); // seq -> { itemId, said, attemptId, status, feedback }
+const answers = new Map(); // seq -> { said, attemptId, uploaded: Promise, status }
 const bySeq = new Map();   // attemptId -> seq
-let noticesShown = 0;
 let pollTimer = null;
 let mode = localStorage.getItem("dimelo.answerMode") === "spoken" ? "spoken" : "typed";
 
@@ -173,10 +159,7 @@ let mode = localStorage.getItem("dimelo.answerMode") === "spoken" ? "spoken" : "
 async function newRound() {
   $("error").hidden = true;
   $("reviewPanel").hidden = true;
-  $("notices").replaceChildren();
-  $("answers").replaceChildren();
-  $("answersBox").hidden = true;
-  answers.clear(); bySeq.clear(); noticesShown = 0;
+  answers.clear(); bySeq.clear(); shown = null;
   if (mode === "spoken" && !(await openMic())) await setMode("typed", { remember: false });
   const r = await fetch(`/api/deck?size=${ROUND}`);
   if (!r.ok) return fail("Couldn't load your cards. Reload to try again.");
@@ -193,10 +176,13 @@ function fail(msg) {
   $("cardPanel").hidden = true;
 }
 
+// A grade landing can shuffle a correction in after the card on screen; that card
+// stays put, so only the counter needs redrawing.
 function dispatch(ev) {
+  const before = current(state)?.seq;
   state = reduce(state, ev);
-  renderNotices();
-  renderAnswers();
+  if (isOver(state)) return renderReview();
+  if (current(state)?.seq !== before) show(); else renderMeter();
 }
 
 // ---- the card on screen ---------------------------------------------------------
@@ -204,19 +190,36 @@ function show() {
   renderMeter();
   if (isOver(state)) return finish();
   const card = current(state);
+  if (shown?.seq === card.seq) return;
   const deck = cards.get(card.itemId);
   shown = { seq: card.seq, at: new Date(), t0: performance.now(), firstInput: null, hintUsed: false };
+  const fix = card.correction;
 
   $("cardPanel").hidden = false;
   const tag = $("tag");
-  tag.textContent = card.retry ? "Second try" : KIND_LABEL[card.kind] ?? card.kind;
-  tag.className = card.retry ? "tag retry" : "tag";
+  tag.textContent = fix ? (answers.get(fix.of)?.status === "skipped" ? "Here it is" : "Correction") : card.retry ? "Second try" : KIND_LABEL[card.kind] ?? card.kind;
+  tag.className = fix ? "tag fix" : card.retry ? "tag retry" : "tag";
   const en = $("en");
   en.classList.add("out");
   setTimeout(() => { en.textContent = deck.prompt; en.classList.remove("out"); }, 120);
-  $("why").textContent = card.retry ? "You missed this a moment ago. Try it again now, from memory." : whyLine(deck.why);
-  $("hint").hidden = !deck.hint;
+  $("why").textContent = fix ? "" : card.retry ? "You saw the answer a moment ago. Now from memory." : whyLine(deck.why);
+  $("why").hidden = !!fix;
+
+  $("fixBox").hidden = !fix;
+  $("foot").hidden = !!fix;
+  $("typedBox").hidden = !!fix || mode !== "typed";
+  $("spokenBox").hidden = !!fix || mode !== "spoken";
   $("hintText").hidden = true;
+  if (fix) {
+    const a = answers.get(fix.of);
+    $("fixSaid").replaceChildren(...(a?.status === "skipped" ? ["You didn't know this one."] : ["You said ", Object.assign(document.createElement("s"), { textContent: a?.said || "…" })]));
+    $("fixEs").textContent = deck.answer;
+    $("fixWhy").textContent = fix.explanation ?? "";
+    $("fixWhy").hidden = !fix.explanation;
+    $("gotIt").focus();
+    return;
+  }
+  $("hint").hidden = !deck.hint;
   $("typed").value = "";
   if (mode === "typed") $("typed").focus();
 }
@@ -234,10 +237,11 @@ function whyLine(why) {
 }
 
 function renderMeter() {
-  const total = state.queue.length;
-  const done = Math.min(state.position, total);
-  $("count").textContent = isOver(state) ? `${total} cards` : `Card ${done + 1} of ${total}`;
-  $("meter").style.width = `${(done / total) * 100}%`;
+  const tests = state.queue.filter((c) => !c.correction);
+  const done = tests.filter((c) => state.status[c.seq] !== "upcoming").length;
+  const grading = [...answers.values()].filter((a) => a.status === "pending").length;
+  $("count").textContent = (isOver(state) ? `${tests.length} cards` : `Card ${Math.min(done + 1, tests.length)} of ${tests.length}`) + (grading ? ` · ${grading} grading` : "");
+  $("meter").style.width = `${(done / tests.length) * 100}%`;
 }
 
 // How the answer was given: filled into the attempt (latency_ms, hint_used, shown_at).
@@ -250,24 +254,36 @@ function markStarted() { if (shown && shown.firstInput === null) shown.firstInpu
 
 // ---- answering ------------------------------------------------------------------
 function answer(said, body) {
-  const card = current(state);
-  answers.set(card.seq, { itemId: card.itemId, said, attemptId: null, status: "pending", feedback: "" });
+  const card = state && current(state);
+  if (!card || card.correction) return;
   const ctx = context();
+  answers.set(card.seq, { said, attemptId: null, status: "pending" });
+  answers.get(card.seq).uploaded = upload(card, { ...ctx, ...body });
   dispatch({ type: "answered", seq: card.seq });
-  upload(card, { ...ctx, ...body });
-  show();
 }
 
 function dontKnow() {
-  const card = current(state);
+  const card = state && current(state);
+  if (!card || card.correction) return;
   const ctx = context();
-  answers.set(card.seq, { itemId: card.itemId, said: "I don't know", attemptId: null, status: "skipped", feedback: "" });
+  answers.set(card.seq, { said: "", attemptId: null, status: "skipped" });
+  answers.get(card.seq).uploaded = upload(card, { ...ctx, outcome: "dont_know", source: mode });
   dispatch({ type: "skipped", seq: card.seq });
-  upload(card, { ...ctx, outcome: "dont_know", source: mode });
-  show();
+}
+
+// "Got it": the correction is read. Recorded on the missed attempt, then the reducer
+// brings the item back a few cards on to be tested again.
+async function gotIt() {
+  const card = current(state);
+  if (!card?.correction) return;
+  const missed = answers.get(card.correction.of);
+  dispatch({ type: "acknowledged", seq: card.seq });
+  const attemptId = missed && (missed.attemptId ?? (await missed.uploaded));
+  if (attemptId) fetch(`/api/attempts/${attemptId}/seen`, { method: "POST" }).catch(() => {});
 }
 
 // Uploads run in the background, a couple of retries on a network blip or 5xx.
+// Resolves to the attempt id, or null.
 async function upload(card, { clip, ...fields }) {
   const params = { cardId: card.itemId, ...fields, why: card.retry ? "retry" : fields.why };
   const init = clip
@@ -281,20 +297,21 @@ async function upload(card, { clip, ...fields }) {
       bySeq.set(attemptId, card.seq);
       const a = answers.get(card.seq);
       if (a) a.attemptId = attemptId;
-      return poll();
+      poll();
+      return attemptId;
     }
     if (r && r.status < 500) break;
     await new Promise((res) => setTimeout(res, 800 * (tries + 1)));
   }
   const a = answers.get(card.seq);
-  if (a && a.status === "pending") { a.status = "failed"; a.feedback = "Couldn't send this answer."; renderAnswers(); renderReview(); }
+  if (a?.status === "pending") { a.status = "failed"; renderMeter(); renderReview(); }
+  return null;
 }
 
 // ---- grades landing -------------------------------------------------------------
 async function poll() {
   clearTimeout(pollTimer);
-  const waiting = [...answers.values()].some((a) => a.status === "pending");
-  if (!waiting) return;
+  if (![...answers.values()].some((a) => a.status === "pending")) return;
   const r = await fetch("/api/attempts?kind=practice").catch(() => null);
   if (r?.ok) {
     const { attempts } = await r.json();
@@ -304,74 +321,21 @@ async function poll() {
       if (!a || a.status !== "pending") continue;
       if (at.status === "graded") {
         a.status = at.correct ? "correct" : "missed";
-        if (at.source === "spoken" && at.transcript) a.said = `🎙 “${at.transcript}”`;
-        a.feedback = at.correct ? "" : at.feedback ?? "";
+        if (at.source === "spoken" && at.transcript) a.said = `“${at.transcript}”`;
         dispatch({ type: "graded", seq, correct: at.correct, explanation: at.feedback ?? undefined });
-        if (!isOver(state)) renderMeter();
       } else if (at.status === "failed") {
         a.status = "failed";
-        a.feedback = "Couldn't grade this one. Regrade it from Progress.";
-        renderAnswers();
+        renderMeter();
+        renderReview();
       }
     }
-    if (isOver(state)) renderReview();
   }
   pollTimer = setTimeout(poll, POLL_MS);
 }
 
-// ---- notices, answers, review ---------------------------------------------------
-function renderNotices() {
-  // After the last card the round review lists misses, so no more pop-ups.
-  if (isOver(state)) { noticesShown = state.notices.length; return; }
-  for (; noticesShown < state.notices.length; noticesShown++) {
-    const n = state.notices[noticesShown];
-    const deck = cards.get(n.itemId);
-    const el = document.createElement("div");
-    el.className = "notice";
-    const dunno = state.status[n.seq] === "skipped";
-    const head = document.createElement("span");
-    head.textContent = dunno ? "Here it is:" : "Whoops:";
-    const pair = document.createElement("b");
-    pair.textContent = `${deck.prompt} → ${deck.answer}`;
-    const more = document.createElement("span");
-    more.className = "muted";
-    const back = n.retrySeq !== null ? "It comes back in a few cards." : "";
-    more.textContent = [dunno ? "" : n.explanation, back].filter(Boolean).join(" ");
-    el.append(head, pair, more);
-    $("notices").prepend(el);
-    setTimeout(() => el.remove(), 12000);
-    // Only the latest two: a notice is a nudge, the answer list keeps the record.
-    for (const old of [...$("notices").children].slice(2)) old.remove();
-  }
-}
-
-function renderAnswers() {
-  $("answersBox").hidden = answers.size === 0;
-  const list = $("answers");
-  list.replaceChildren(...[...answers.entries()].reverse().map(([seq, a]) => {
-    const deck = cards.get(a.itemId);
-    const li = document.createElement("li");
-    const q = document.createElement("span"); q.className = "q"; q.textContent = deck.prompt;
-    const chip = document.createElement("span");
-    chip.className = `chip ${a.status}`;
-    chip.textContent = { pending: "grading", correct: "✓ right", missed: "✗ missed", skipped: "didn't know", failed: "not graded" }[a.status];
-    const said = document.createElement("span"); said.className = "said"; said.textContent = a.said;
-    li.append(q, chip, said);
-    if (a.status === "missed" || a.status === "skipped" || a.status === "failed") {
-      const fb = document.createElement("span"); fb.className = "fb";
-      // The grader's line usually quotes the answer already; else show it plainly.
-      fb.textContent = a.status === "failed" ? a.feedback
-        : a.status === "missed" && a.feedback.includes(deck.answer) ? a.feedback
-        : [`→ ${deck.answer}`, a.status === "missed" ? a.feedback : ""].filter(Boolean).join(" · ");
-      li.append(fb);
-    }
-    return li;
-  }));
-}
-
+// ---- end of round ---------------------------------------------------------------
 function finish() {
   $("cardPanel").hidden = true;
-  $("notices").replaceChildren();
   stopMic();
   renderReview();
   $("reviewPanel").hidden = false;
@@ -383,9 +347,10 @@ function renderReview() {
   const r = review(state);
   const failed = [...answers.values()].filter((a) => a.status === "failed").length;
   const stat = (n, label) => `<div><b>${n}</b>${label}</div>`;
-  $("stats").innerHTML = stat(r.answered, "answered") + stat(r.correct, "right") + stat(r.recovered.length, "fixed on retry");
-  $("reviewPending").textContent = r.pending - failed > 0
-    ? `${r.pending - failed} grade${r.pending - failed === 1 ? " is" : "s are"} still landing. This updates as they do.`
+  $("stats").innerHTML = stat(r.answered, "answered") + stat(r.correct, "right") + stat(r.recovered.length, "fixed on the second try");
+  const landing = r.pending - failed;
+  $("reviewPending").textContent = landing > 0
+    ? `${landing} grade${landing === 1 ? " is" : "s are"} still landing. This updates as they do.`
     : failed ? `${failed} couldn't be graded. You can regrade them from Progress.` : "Every answer is graded and in your ledger.";
   const fill = (id, items) => {
     $(id).hidden = items.length === 0;
@@ -400,6 +365,7 @@ function renderReview() {
   fill("gRecovered", r.recovered);
   fill("gKnown", r.foundKnown);
   fill("gUnknown", r.foundUnknown.filter((id) => !r.stillWrong.includes(id)));
+  renderMeter();
 }
 
 // ---- Type / Speak ---------------------------------------------------------------
@@ -417,9 +383,10 @@ async function setMode(next, { remember = true } = {}) {
   mode = next;
   if (remember) localStorage.setItem("dimelo.answerMode", mode);
   for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
-  $("typedBox").hidden = mode !== "typed";
-  $("spokenBox").hidden = mode !== "spoken";
-  if (mode === "typed") { stopMic(); if (!$("cardPanel").hidden) $("typed").focus(); }
+  const fix = state && !isOver(state) && current(state)?.correction;
+  $("typedBox").hidden = !!fix || mode !== "typed";
+  $("spokenBox").hidden = !!fix || mode !== "spoken";
+  if (mode === "typed") { stopMic(); if (!fix && !$("cardPanel").hidden) $("typed").focus(); }
 }
 
 async function openMic() {
@@ -440,7 +407,7 @@ function stopMic() {
 }
 
 function startTalk() {
-  if (!stream || recorder || isOver(state)) return;
+  if (!stream || recorder || isOver(state) || current(state).correction) return;
   markStarted();
   const chunks = [];
   const r = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -464,7 +431,7 @@ async function endTalk() {
   const clip = await r.done;
   if (short || !clip.size) { $("talkHelp").textContent = "Keep holding while you speak, then let go."; return; }
   $("talkHelp").textContent = "Hold the button (or Space), say it in Spanish, let go.";
-  answer("🎙 spoken", { clip });
+  answer("", { clip });
 }
 
 // ---- wiring ---------------------------------------------------------------------
@@ -478,6 +445,7 @@ $("typedForm").onsubmit = (e) => {
 };
 $("dunno").onclick = () => { markStarted(); dontKnow(); };
 $("hint").onclick = () => {
+  if (!state || isOver(state)) return;
   const deck = cards.get(current(state).itemId);
   shown.hintUsed = true;
   $("hintText").innerHTML = "";
@@ -498,6 +466,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => { if (mode === "spoken" && e.code === "Space") { e.preventDefault(); endTalk(); } });
 $("again").onclick = newRound;
+$("gotIt").onclick = gotIt;
 
 await setMode(mode, { remember: false });
 await newRound();
