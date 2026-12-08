@@ -2,8 +2,7 @@
 // with a corpus.json manifest (kinds, skills, error categories) and item files.
 // The facts table stores ids and skills as text, and this module validates them.
 import { createRequire } from "node:module";
-import type { CorpusManifest, GrammarItem, Item, Level, PlacementSentence, PlacementSet, VocabItem } from "./types.js";
-import { LEVELS } from "./types.js";
+import type { CorpusManifest, GrammarItem, Item, PlacementSentence, PlacementSet, VocabItem } from "./types.js";
 
 export type { CorpusManifest, GrammarItem, Item, Level, PartOfSpeech, PlacementCheck, PlacementSentence, PlacementSet, VocabItem } from "./types.js";
 export { LEVELS } from "./types.js";
@@ -143,26 +142,16 @@ export function normalizeAnswer(text: string): string {
     .trim();
 }
 
-/** Self-rated levels offered on the first screen. C2 is offered even though the corpus stops at C1. */
-export const SELF_LEVELS = [...LEVELS, "C2"] as const;
-export type SelfLevel = (typeof SELF_LEVELS)[number];
-
-/** The most sentences one placement shows. */
+/** The most steps one placement shows. */
 export const PLACEMENT_MAX = 25;
 
 /**
- * The sentences to show someone who rates themselves `self`: start one level
- * below it (so the first answers feel easy) and climb from there, at most
- * PLACEMENT_MAX. C2 starts at B2, the same as C1.
+ * The placement, in the order it's shown: single words, then short phrases, then
+ * sentences, each stage getting harder from A1 to C1. No self-rating: the results
+ * place the learner, and they stop whenever they've reached their limit.
  */
-export function placementPlan(self: SelfLevel, corpus = DEFAULT_CORPUS): PlacementSentence[] {
-  const set = corpora[corpus]?.placement;
-  if (!set) return [];
-  const i = LEVELS.indexOf(self as Level);
-  const rated = i === -1 ? LEVELS.length - 1 : i; // C2 counts as C1
-  const start = LEVELS[Math.max(rated - 1, 0)];
-  const first = set.sentences.findIndex((s) => LEVELS.indexOf(s.level) >= LEVELS.indexOf(start));
-  return set.sentences.slice(Math.max(first, 0), Math.max(first, 0) + PLACEMENT_MAX);
+export function placementPlan(corpus = DEFAULT_CORPUS): PlacementSentence[] {
+  return (corpora[corpus]?.placement?.sentences ?? []).slice(0, PLACEMENT_MAX);
 }
 
 /** A placement sentence by id, e.g. "es:placement:07". */

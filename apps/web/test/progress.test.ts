@@ -61,9 +61,10 @@ describe("GET /api/progress", () => {
   // The bug this guards: a B1 learner's first placement sentences, all right, read as C1
   // (~6,450 words), because a few common words extrapolated up the whole curve.
   it("anchors a short placement to the placement level, with a wide range", async () => {
-    const sentences = placementPlan("B1").slice(0, 9); // A2 and B1 sentences, graded so far
+    // The first steps graded so far: A1 to B1 words and phrases, all right.
+    const sentences = placementPlan().filter((s) => s.stage !== "sentence" && ["A1", "A2", "B1"].includes(s.level));
     const rows = sentences.flatMap((s) => s.items.map((it) => ({ item_id: it.itemId, correct: true })));
-    const tallies = ["A2", "B1"].map((level) => {
+    const tallies = ["A1", "A2", "B1"].map((level) => {
       const n = sentences.filter((s) => s.level === level).reduce((k, s) => k + s.items.length, 0);
       return { level, correct: n, total: n };
     });

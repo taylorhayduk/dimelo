@@ -11,7 +11,7 @@ import { ProviderError } from "../src/providers/http.js";
 import { GraderOutputError } from "../src/providers/prompt.js";
 import { BudgetExceededError, ClipTooLongError, limitsFromEnv, memorySpendGuard } from "../src/providers/spend.js";
 
-const s = getPlacementSentence("es:placement:16")!; // "Si tuviera más tiempo, me quedaría aquí un año entero."
+const s = getPlacementSentence("es:placement:20")!; // "Si tuviera más tiempo, me quedaría aquí un año entero."
 const card: AttemptCard = { prompt: s.en, reference: s.es, level: s.level, items: s.items };
 const audio = Buffer.from("pretend-opus-bytes");
 const attemptId = "00000000-0000-0000-0000-000000000001";

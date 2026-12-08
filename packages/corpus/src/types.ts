@@ -155,10 +155,12 @@ export interface PlacementCheck {
   expect: string;
 }
 
-/** A sentence in the first-run placement: English to say in the target language. */
+/** One step of the first-run placement: English to say in the target language. */
 export interface PlacementSentence {
-  /** `${corpus}:placement:NN`, in order of difficulty. */
+  /** `${corpus}:placement:NN`, in the order shown. */
   id: string;
+  /** Single words first, then short phrases, then full sentences. Each stage climbs A1 to C1. */
+  stage: "word" | "phrase" | "sentence";
   level: Level;
   /** What the learner sees. */
   en: string;
@@ -167,12 +169,10 @@ export interface PlacementSentence {
   items: PlacementCheck[];
 }
 
-/** data/<corpus>/placement.v<N>.json: a short story told in sentences that get harder. */
+/** data/<corpus>/placement.v<N>.json: words, then phrases, then sentences, getting harder. */
 export interface PlacementSet {
   corpus: string;
   version: number;
   title: string;
-  /** Plain one-line description of each self-rated level, A1 to C2. */
-  levels: Record<string, string>;
   sentences: PlacementSentence[];
 }

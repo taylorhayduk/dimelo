@@ -11,7 +11,7 @@ let tdb: TestDatabase;
 let pool: pg.Pool;
 let tasks: typeof import("../src/tasks.js");
 
-const s = getPlacementSentence("es:placement:16")!; // B2: "Si tuviera más tiempo..."
+const s = getPlacementSentence("es:placement:20")!; // B2: "Si tuviera más tiempo..."
 const card: AttemptCard = { prompt: s.en, reference: s.es, level: s.level, items: s.items };
 
 beforeAll(async () => {

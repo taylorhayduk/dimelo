@@ -1,24 +1,35 @@
-// The placement sentences are hand-written, so check every tag against the corpus.
+// The placement is hand-written, so check every tag against the corpus.
 import { strict as assert } from "node:assert";
 import { describe, it } from "vitest";
-import { corpora, getItem, LEVELS, normalizeAnswer, PLACEMENT_MAX, placementPlan, SELF_LEVELS, validateFact } from "../src/index.js";
+import { corpora, getItem, LEVELS, normalizeAnswer, PLACEMENT_MAX, placementPlan, validateFact } from "../src/index.js";
 
 const set = corpora.es.placement!;
+const STAGES = ["word", "phrase", "sentence"];
 
-describe("placement sentences (es)", () => {
-  it("climbs in level and has unique ids", () => {
+describe("placement (es)", () => {
+  it("goes words -> phrases -> sentences, each stage climbing A1 to C1, with unique ids", () => {
     const ids = set.sentences.map((s) => s.id);
     assert.equal(new Set(ids).size, ids.length);
-    const order = set.sentences.map((s) => LEVELS.indexOf(s.level));
-    assert.deepEqual(order, [...order].sort((a, b) => a - b));
-    for (const l of LEVELS) assert.ok(set.sentences.some((s) => s.level === l), `no ${l} sentence`);
+    const stages = set.sentences.map((s) => STAGES.indexOf(s.stage));
+    assert.deepEqual(stages, [...stages].sort((a, b) => a - b));
+    for (const stage of STAGES) {
+      const order = set.sentences.filter((s) => s.stage === stage).map((s) => LEVELS.indexOf(s.level));
+      assert.ok(order.length > 0, `no ${stage} steps`);
+      assert.deepEqual(order, [...order].sort((a, b) => a - b), `${stage} steps must get harder`);
+    }
+    for (const l of LEVELS) assert.ok(set.sentences.some((s) => s.level === l), `no ${l} step`);
     assert.ok(set.sentences.length <= PLACEMENT_MAX);
   });
 
-  it("tags only real items, with skills they have, and both vocab and grammar in each sentence", () => {
+  it("tags only real items with skills they have; words test one word, phrases and sentences add grammar", () => {
     for (const s of set.sentences) {
-      assert.ok(s.items.some((c) => c.itemId.includes(":vocab:")), `${s.id}: no vocab`);
-      assert.ok(s.items.some((c) => c.itemId.includes(":gram:")), `${s.id}: no grammar`);
+      if (s.stage === "word") {
+        assert.equal(s.items.length, 1, s.id);
+        assert.match(s.items[0].itemId, /:vocab:/, s.id);
+      } else {
+        assert.ok(s.items.some((c) => c.itemId.includes(":vocab:")), `${s.id}: no vocab`);
+        assert.ok(s.items.some((c) => c.itemId.includes(":gram:")), `${s.id}: no grammar`);
+      }
       for (const c of s.items) {
         assert.equal(validateFact(c), null, `${s.id}: ${c.itemId}`);
         const item = getItem(c.itemId)!;
@@ -36,18 +47,11 @@ describe("placement sentences (es)", () => {
     }
   });
 
-  it("describes every self-rated level", () => {
-    for (const l of SELF_LEVELS) assert.ok(set.levels[l], l);
-  });
-});
-
-describe("placementPlan", () => {
-  it("starts one level below the self-rating and climbs to the end", () => {
-    assert.equal(placementPlan("A1")[0].level, "A1");
-    assert.equal(placementPlan("A2")[0].level, "A1");
-    assert.equal(placementPlan("B2")[0].level, "B1");
-    assert.equal(placementPlan("C2")[0].level, "B2");
-    assert.equal(placementPlan("B1").at(-1)!.id, set.sentences.at(-1)!.id);
+  it("placementPlan shows every step in order, starting with an easy word", () => {
+    const plan = placementPlan();
+    assert.deepEqual(plan.map((s) => s.id), set.sentences.map((s) => s.id));
+    assert.equal(plan[0].stage, "word");
+    assert.equal(plan[0].level, "A1");
   });
 });
 

@@ -1,20 +1,164 @@
 {
   "corpus": "es",
   "version": 1,
-  "title": "A day in a new city",
-  "about": "Placement sentences, written in our own words. Each one is a little harder than the one before and tags the vocab and grammar items it tests; expect is the accent-free text a correct answer contains.",
+  "title": "Words, then phrases, then sentences",
+  "about": "The first-run placement, written in our own words: single words, then short phrases, then sentences, each stage getting harder (A1 to C1). Every step tags the vocab and grammar items it tests; expect is the accent-free text a correct answer contains.",
   "license": "CC BY-SA 4.0, see packages/corpus/NOTICE.md",
-  "levels": {
-    "A1": "You know some words and phrases. You can introduce yourself and ask simple questions.",
-    "A2": "You can handle everyday things: shopping, directions, talking about your family and your past weekend.",
-    "B1": "You can get through a trip on your own and tell a simple story, with some mistakes.",
-    "B2": "You can follow most conversations and argue a point, even about things that didn't happen.",
-    "C1": "You speak fluently about almost anything; mistakes are rare and subtle.",
-    "C2": "You speak like an educated native speaker. (The course stops at C1, so you start at the hardest sentences.)"
-  },
   "sentences": [
     {
       "id": "es:placement:01",
+      "stage": "word",
+      "level": "A1",
+      "en": "house",
+      "es": "casa",
+      "items": [
+        {"itemId": "es:vocab:casa:noun", "skill": "recall", "expect": "casa"}
+      ]
+    },
+    {
+      "id": "es:placement:02",
+      "stage": "word",
+      "level": "A1",
+      "en": "water",
+      "es": "agua",
+      "items": [
+        {"itemId": "es:vocab:agua:noun", "skill": "recall", "expect": "agua"}
+      ]
+    },
+    {
+      "id": "es:placement:03",
+      "stage": "word",
+      "level": "A2",
+      "en": "window",
+      "es": "ventana",
+      "items": [
+        {"itemId": "es:vocab:ventana:noun", "skill": "recall", "expect": "ventana"}
+      ]
+    },
+    {
+      "id": "es:placement:04",
+      "stage": "word",
+      "level": "B1",
+      "en": "toy",
+      "es": "juguete",
+      "items": [
+        {"itemId": "es:vocab:juguete:noun", "skill": "recall", "expect": "juguete"}
+      ]
+    },
+    {
+      "id": "es:placement:05",
+      "stage": "word",
+      "level": "B2",
+      "en": "ankle",
+      "es": "tobillo",
+      "items": [
+        {"itemId": "es:vocab:tobillo:noun", "skill": "recall", "expect": "tobillo"}
+      ]
+    },
+    {
+      "id": "es:placement:06",
+      "stage": "word",
+      "level": "C1",
+      "en": "fork",
+      "es": "tenedor",
+      "items": [
+        {"itemId": "es:vocab:tenedor:noun", "skill": "recall", "expect": "tenedor"}
+      ]
+    },
+    {
+      "id": "es:placement:07",
+      "stage": "word",
+      "level": "C1",
+      "en": "broom",
+      "es": "escoba",
+      "items": [
+        {"itemId": "es:vocab:escoba:noun", "skill": "recall", "expect": "escoba"}
+      ]
+    },
+    {
+      "id": "es:placement:08",
+      "stage": "phrase",
+      "level": "A1",
+      "en": "my brother",
+      "es": "mi hermano",
+      "items": [
+        {"itemId": "es:gram:possessives-short", "skill": "form", "expect": "mi"},
+        {"itemId": "es:vocab:hermano:noun", "skill": "recall", "expect": "hermano"}
+      ]
+    },
+    {
+      "id": "es:placement:09",
+      "stage": "phrase",
+      "level": "A1",
+      "en": "the small windows",
+      "es": "las ventanas pequeñas",
+      "items": [
+        {"itemId": "es:gram:definite-article", "skill": "form", "expect": "las"},
+        {"itemId": "es:gram:adjective-agreement", "skill": "agreement", "expect": "pequenas"},
+        {"itemId": "es:vocab:ventana:noun", "skill": "recall", "expect": "ventana"},
+        {"itemId": "es:vocab:pequeño:adjective", "skill": "recall", "expect": "pequen"}
+      ]
+    },
+    {
+      "id": "es:placement:10",
+      "stage": "phrase",
+      "level": "A2",
+      "en": "we have eaten",
+      "es": "hemos comido",
+      "items": [
+        {"itemId": "es:gram:present-perfect", "skill": "form", "expect": "hemos comido"},
+        {"itemId": "es:vocab:comer:verb", "skill": "recall", "expect": "comido"}
+      ]
+    },
+    {
+      "id": "es:placement:11",
+      "stage": "phrase",
+      "level": "A2",
+      "en": "I used to live there",
+      "es": "vivía allí",
+      "items": [
+        {"itemId": "es:gram:imperfect", "skill": "form", "expect": "vivia"},
+        {"itemId": "es:vocab:vivir:verb", "skill": "recall", "expect": "viv"}
+      ]
+    },
+    {
+      "id": "es:placement:12",
+      "stage": "phrase",
+      "level": "B1",
+      "en": "so that you come",
+      "es": "para que vengas",
+      "items": [
+        {"itemId": "es:gram:para-que", "skill": "choice", "expect": "para que"},
+        {"itemId": "es:gram:subjunctive-irregular", "skill": "form", "expect": "vengas"},
+        {"itemId": "es:vocab:venir:verb", "skill": "recall", "expect": "veng"}
+      ]
+    },
+    {
+      "id": "es:placement:13",
+      "stage": "phrase",
+      "level": "B2",
+      "en": "as if she knew",
+      "es": "como si supiera",
+      "items": [
+        {"itemId": "es:gram:como-si", "skill": "form", "expect": "como si"},
+        {"itemId": "es:gram:imperfect-subjunctive-form", "skill": "form", "expect": "supiera"},
+        {"itemId": "es:vocab:saber:verb", "skill": "recall", "expect": "sup"}
+      ]
+    },
+    {
+      "id": "es:placement:14",
+      "stage": "phrase",
+      "level": "C1",
+      "en": "no matter how much I insist",
+      "es": "por más que insista",
+      "items": [
+        {"itemId": "es:gram:concession-advanced", "skill": "choice", "expect": "por mas que"},
+        {"itemId": "es:vocab:insistir:verb", "skill": "recall", "expect": "insist"}
+      ]
+    },
+    {
+      "id": "es:placement:15",
+      "stage": "sentence",
       "level": "A1",
       "en": "I am Ana and I live in a small house.",
       "es": "Soy Ana y vivo en una casa pequeña.",
@@ -28,46 +172,8 @@
       ]
     },
     {
-      "id": "es:placement:02",
-      "level": "A1",
-      "en": "Today I am going to the city with my sister.",
-      "es": "Hoy voy a la ciudad con mi hermana.",
-      "items": [
-        {"itemId": "es:gram:ir-present", "skill": "form", "expect": "voy"},
-        {"itemId": "es:gram:possessives-short", "skill": "form", "expect": "mi"},
-        {"itemId": "es:vocab:hoy:adverb", "skill": "recall", "expect": "hoy"},
-        {"itemId": "es:vocab:ciudad:noun", "skill": "recall", "expect": "ciudad"},
-        {"itemId": "es:vocab:hermano:noun", "skill": "recall", "expect": "herman"}
-      ]
-    },
-    {
-      "id": "es:placement:03",
-      "level": "A1",
-      "en": "The train is very big and there are a lot of people.",
-      "es": "El tren es muy grande y hay mucha gente.",
-      "items": [
-        {"itemId": "es:gram:muy-mucho", "skill": "choice", "expect": "mucha"},
-        {"itemId": "es:gram:hay-existence", "skill": "choice", "expect": "hay"},
-        {"itemId": "es:vocab:tren:noun", "skill": "recall", "expect": "tren"},
-        {"itemId": "es:vocab:grande:adjective", "skill": "recall", "expect": "grande"},
-        {"itemId": "es:vocab:gente:noun", "skill": "recall", "expect": "gente"}
-      ]
-    },
-    {
-      "id": "es:placement:04",
-      "level": "A1",
-      "en": "We eat bread in a café because we are hungry.",
-      "es": "Comemos pan en un café porque tenemos hambre.",
-      "items": [
-        {"itemId": "es:gram:tener-expressions", "skill": "choice", "expect": "tenemos hambre"},
-        {"itemId": "es:gram:present-regular-er-ir", "skill": "form", "expect": "comemos"},
-        {"itemId": "es:vocab:comer:verb", "skill": "recall", "expect": "comemos"},
-        {"itemId": "es:vocab:pan:noun", "skill": "recall", "expect": "pan"},
-        {"itemId": "es:vocab:hambre:noun", "skill": "recall", "expect": "hambre"}
-      ]
-    },
-    {
-      "id": "es:placement:05",
+      "id": "es:placement:16",
+      "stage": "sentence",
       "level": "A2",
       "en": "Yesterday we found a cheap hotel near the station.",
       "es": "Ayer encontramos un hotel barato cerca de la estación.",
@@ -81,31 +187,8 @@
       ]
     },
     {
-      "id": "es:placement:06",
-      "level": "A2",
-      "en": "When I was a girl, I used to visit this city every summer.",
-      "es": "Cuando era niña, visitaba esta ciudad todos los veranos.",
-      "items": [
-        {"itemId": "es:gram:imperfect", "skill": "form", "expect": "visitaba"},
-        {"itemId": "es:gram:demonstratives", "skill": "agreement", "expect": "esta"},
-        {"itemId": "es:vocab:visitar:verb", "skill": "recall", "expect": "visit"},
-        {"itemId": "es:vocab:verano:noun", "skill": "recall", "expect": "verano"}
-      ]
-    },
-    {
-      "id": "es:placement:07",
-      "level": "A2",
-      "en": "I have never eaten such fresh fish.",
-      "es": "Nunca he comido un pescado tan fresco.",
-      "items": [
-        {"itemId": "es:gram:present-perfect", "skill": "form", "expect": "he comido"},
-        {"itemId": "es:gram:indefinites-negatives", "skill": "form", "expect": "nunca"},
-        {"itemId": "es:vocab:pescado:noun", "skill": "recall", "expect": "pescado"},
-        {"itemId": "es:vocab:fresco:adjective", "skill": "recall", "expect": "fresco"}
-      ]
-    },
-    {
-      "id": "es:placement:08",
+      "id": "es:placement:17",
+      "stage": "sentence",
       "level": "A2",
       "en": "The waiter brought us the menu and we asked him for water.",
       "es": "El camarero nos trajo la carta y le pedimos agua.",
@@ -119,20 +202,8 @@
       ]
     },
     {
-      "id": "es:placement:09",
-      "level": "A2",
-      "en": "Tomorrow we will walk to the old market.",
-      "es": "Mañana caminaremos al mercado antiguo.",
-      "items": [
-        {"itemId": "es:gram:future-simple", "skill": "form", "expect": "caminaremos"},
-        {"itemId": "es:gram:article-contractions", "skill": "form", "expect": "al mercado"},
-        {"itemId": "es:vocab:caminar:verb", "skill": "recall", "expect": "camin"},
-        {"itemId": "es:vocab:mercado:noun", "skill": "recall", "expect": "mercado"},
-        {"itemId": "es:vocab:antiguo:adjective", "skill": "recall", "expect": "antiguo"}
-      ]
-    },
-    {
-      "id": "es:placement:10",
+      "id": "es:placement:18",
+      "stage": "sentence",
       "level": "B1",
       "en": "I want you to come with us to the concert.",
       "es": "Quiero que vengas con nosotros al concierto.",
@@ -145,20 +216,8 @@
       ]
     },
     {
-      "id": "es:placement:11",
-      "level": "B1",
-      "en": "When we arrived, the concert had already started.",
-      "es": "Cuando llegamos, el concierto ya había empezado.",
-      "items": [
-        {"itemId": "es:gram:pluperfect", "skill": "form", "expect": "habia empezado"},
-        {"itemId": "es:gram:narrative-tenses", "skill": "choice", "expect": "llegamos"},
-        {"itemId": "es:vocab:llegar:verb", "skill": "recall", "expect": "lleg"},
-        {"itemId": "es:vocab:ya:adverb", "skill": "recall", "expect": "ya"},
-        {"itemId": "es:vocab:empezar:verb", "skill": "recall", "expect": "empez"}
-      ]
-    },
-    {
-      "id": "es:placement:12",
+      "id": "es:placement:19",
+      "stage": "sentence",
       "level": "B1",
       "en": "If you need anything, call me before you leave.",
       "es": "Si necesitas algo, llámame antes de salir.",
@@ -172,46 +231,8 @@
       ]
     },
     {
-      "id": "es:placement:13",
-      "level": "B1",
-      "en": "Although it was raining, we decided to go for a walk along the river.",
-      "es": "Aunque llovía, decidimos dar un paseo por el río.",
-      "items": [
-        {"itemId": "es:gram:connectors-contrast", "skill": "choice", "expect": "aunque"},
-        {"itemId": "es:gram:por-para-advanced", "skill": "choice", "expect": "por el rio"},
-        {"itemId": "es:vocab:llover:verb", "skill": "recall", "expect": "llov"},
-        {"itemId": "es:vocab:decidir:verb", "skill": "recall", "expect": "decid"},
-        {"itemId": "es:vocab:paseo:noun", "skill": "recall", "expect": "paseo"},
-        {"itemId": "es:vocab:río:noun", "skill": "recall", "expect": "rio"}
-      ]
-    },
-    {
-      "id": "es:placement:14",
-      "level": "B1",
-      "en": "My friend told me that she would wait for us at the door.",
-      "es": "Mi amiga me dijo que nos esperaría en la puerta.",
-      "items": [
-        {"itemId": "es:gram:reported-speech-past", "skill": "form", "expect": "esperaria"},
-        {"itemId": "es:vocab:decir:verb", "skill": "recall", "expect": "dijo"},
-        {"itemId": "es:vocab:esperar:verb", "skill": "recall", "expect": "esper"},
-        {"itemId": "es:vocab:puerta:noun", "skill": "recall", "expect": "puerta"}
-      ]
-    },
-    {
-      "id": "es:placement:15",
-      "level": "B1",
-      "en": "It's important that we don't lose the keys again.",
-      "es": "Es importante que no perdamos las llaves otra vez.",
-      "items": [
-        {"itemId": "es:gram:subjunctive-impersonal", "skill": "choice", "expect": "que no perdamos"},
-        {"itemId": "es:gram:subjunctive-present-form", "skill": "form", "expect": "perdamos"},
-        {"itemId": "es:vocab:importante:adjective", "skill": "recall", "expect": "importante"},
-        {"itemId": "es:vocab:perder:verb", "skill": "recall", "expect": "perd"},
-        {"itemId": "es:vocab:llave:noun", "skill": "recall", "expect": "llave"}
-      ]
-    },
-    {
-      "id": "es:placement:16",
+      "id": "es:placement:20",
+      "stage": "sentence",
       "level": "B2",
       "en": "If I had more time, I would stay here for a whole year.",
       "es": "Si tuviera más tiempo, me quedaría aquí un año entero.",
@@ -224,30 +245,8 @@
       ]
     },
     {
-      "id": "es:placement:17",
-      "level": "B2",
-      "en": "She spoke as if she had lived in Seville all her life.",
-      "es": "Hablaba como si hubiera vivido en Sevilla toda su vida.",
-      "items": [
-        {"itemId": "es:gram:como-si", "skill": "form", "expect": "como si"},
-        {"itemId": "es:gram:pluperfect-subjunctive", "skill": "form", "expect": "hubiera vivido"},
-        {"itemId": "es:vocab:hablar:verb", "skill": "recall", "expect": "habl"},
-        {"itemId": "es:vocab:vida:noun", "skill": "recall", "expect": "vida"}
-      ]
-    },
-    {
-      "id": "es:placement:18",
-      "level": "B2",
-      "en": "We'll go to the beach unless it rains.",
-      "es": "Iremos a la playa a menos que llueva.",
-      "items": [
-        {"itemId": "es:gram:conditional-conjunctions", "skill": "choice", "expect": "a menos que"},
-        {"itemId": "es:gram:subjunctive-present-form", "skill": "form", "expect": "llueva"},
-        {"itemId": "es:vocab:playa:noun", "skill": "recall", "expect": "playa"}
-      ]
-    },
-    {
-      "id": "es:placement:19",
+      "id": "es:placement:21",
+      "stage": "sentence",
       "level": "B2",
       "en": "If we had known, we would have booked a table.",
       "es": "Si lo hubiéramos sabido, habríamos reservado una mesa.",
@@ -260,7 +259,8 @@
       ]
     },
     {
-      "id": "es:placement:20",
+      "id": "es:placement:22",
+      "stage": "sentence",
       "level": "B2",
       "en": "The neighbourhood, which used to be dangerous, is now full of shops.",
       "es": "El barrio, que antes era peligroso, ahora está lleno de tiendas.",
@@ -274,19 +274,8 @@
       ]
     },
     {
-      "id": "es:placement:21",
-      "level": "C1",
-      "en": "No matter how much I insist, he never lets me pay.",
-      "es": "Por más que insista, nunca me deja pagar.",
-      "items": [
-        {"itemId": "es:gram:concession-advanced", "skill": "choice", "expect": "por mas que"},
-        {"itemId": "es:vocab:insistir:verb", "skill": "recall", "expect": "insist"},
-        {"itemId": "es:vocab:dejar:verb", "skill": "recall", "expect": "deja"},
-        {"itemId": "es:vocab:pagar:verb", "skill": "recall", "expect": "pagar"}
-      ]
-    },
-    {
-      "id": "es:placement:22",
+      "id": "es:placement:23",
+      "stage": "sentence",
       "level": "C1",
       "en": "Given that the museum was closed, we ended up sitting in a square.",
       "es": "Dado que el museo estaba cerrado, acabamos sentándonos en una plaza.",
@@ -299,18 +288,8 @@
       ]
     },
     {
-      "id": "es:placement:23",
-      "level": "C1",
-      "en": "If it hadn't been for her, we would have got lost.",
-      "es": "De no ser por ella, nos habríamos perdido.",
-      "items": [
-        {"itemId": "es:gram:de-infinitive-condition", "skill": "form", "expect": "de no ser"},
-        {"itemId": "es:gram:conditional-perfect", "skill": "form", "expect": "habriamos perdido"},
-        {"itemId": "es:vocab:perder:verb", "skill": "recall", "expect": "perdido"}
-      ]
-    },
-    {
       "id": "es:placement:24",
+      "stage": "sentence",
       "level": "C1",
       "en": "What surprised me most was how kind everyone was.",
       "es": "Lo que más me sorprendió fue lo amable que era todo el mundo.",
@@ -324,6 +303,7 @@
     },
     {
       "id": "es:placement:25",
+      "stage": "sentence",
       "level": "C1",
       "en": "I'm not saying the city is perfect, but I'd come back tomorrow.",
       "es": "No digo que la ciudad sea perfecta, pero volvería mañana mismo.",

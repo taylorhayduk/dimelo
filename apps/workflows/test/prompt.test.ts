@@ -4,7 +4,7 @@ import { getPlacementSentence, validateFact } from "@dimelo/corpus";
 import type { AttemptCard } from "@dimelo/db";
 import { GraderOutputError, gradeRequest, gradeSchema, parseFeatures, parseGrade, TRANSCRIBE_INSTRUCTIONS } from "../src/providers/prompt.js";
 
-const s = getPlacementSentence("es:placement:16")!; // "Si tuviera más tiempo, me quedaría aquí un año entero."
+const s = getPlacementSentence("es:placement:20")!; // "Si tuviera más tiempo, me quedaría aquí un año entero."
 const card: AttemptCard = { prompt: s.en, reference: s.es, level: s.level, items: s.items };
 
 /** A reply in the schema's shape, every item right unless overridden. */
