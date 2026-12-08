@@ -1,13 +1,91 @@
-// Which AI provider grades answers. AI_PROVIDER=fake (the default) needs no keys.
-// Real speech-to-text and model graders plug in here behind the same interfaces.
+// Which AI provider grades answers, chosen by env var. AI_PROVIDER=fake (the
+// default) needs no keys, so a fresh fork deploys and runs for free. Real
+// providers are two halves, a blind transcriber and a text grader, that can be
+// mixed; see docs/providers.md for the comparison and costs.
+//
+//   AI_PROVIDER=fake          simulated transcripts and grades (default)
+//   AI_PROVIDER=gemini        Gemini transcribes blind, then Gemini grades (one key)
+//   AI_PROVIDER=gemini-audio  one Gemini call per spoken answer: audio in, grade out
+//   AI_PROVIDER=custom        TRANSCRIBE_PROVIDER + GRADE_PROVIDER, mixed freely
+import { anthropicGrader } from "./anthropic.js";
 import { fakeProviders } from "./fake.js";
-import type { Providers } from "./types.js";
+import { geminiAudioGrader, geminiGrader, geminiTranscriber, type GeminiConfig } from "./gemini.js";
+import type { Fetch } from "./http.js";
+import { GROQ_BASE, OPENAI_BASE, openaiGrader, openaiTranscriber } from "./openai.js";
+import { limitsFromEnv, type SpendGuard } from "./spend.js";
+import type { Grader, Providers, Transcriber } from "./types.js";
 
-export type { Check, Grade, Grader, Providers, Transcriber } from "./types.js";
+export type { AudioGrader, Check, Grade, Grader, Providers, Transcriber } from "./types.js";
 export { fakeGrader, fakeProviders, fakeTranscriber } from "./fake.js";
+export { budgetFromEnv, memorySpendGuard, pgSpendGuard, type SpendGuard } from "./spend.js";
 
-export function providersFromEnv(env = process.env): Providers {
-  const name = env.AI_PROVIDER ?? "fake";
-  if (name === "fake") return fakeProviders();
-  throw new Error(`AI_PROVIDER=${name} isn't supported yet. Use AI_PROVIDER=fake.`);
+export const TRANSCRIBE_PROVIDERS = ["gemini", "openai", "groq"] as const;
+export const GRADE_PROVIDERS = ["gemini", "anthropic", "openai", "groq"] as const;
+
+const DEFAULT_MODELS = {
+  gemini: "gemini-2.5-flash-lite",
+  transcribe: { openai: "gpt-transcribe", groq: "whisper-large-v3-turbo" } as Record<string, string>,
+  grade: { anthropic: "claude-haiku-5-5", openai: "gpt-5-nano" } as Record<string, string>,
+};
+
+/** A setting is wrong or missing. The message says which env var to fix. */
+export class ProviderConfigError extends Error {}
+
+export type ProviderDeps = {
+  /** Required for any real provider: every paid call goes through it. */
+  guard?: SpendGuard;
+  /** Tests inject a recorded-response fetch here. */
+  fetch?: Fetch;
+};
+
+export function providersFromEnv(env: NodeJS.ProcessEnv = process.env, deps: ProviderDeps = {}): Providers {
+  const mode = env.AI_PROVIDER?.trim() || "fake";
+  if (mode === "fake") return fakeProviders();
+  if (!["gemini", "gemini-audio", "custom"].includes(mode)) {
+    throw new ProviderConfigError(`AI_PROVIDER=${mode} isn't one of fake, gemini, gemini-audio, custom.`);
+  }
+  if (!deps.guard) throw new ProviderConfigError("Real AI providers need a spend guard (internal error: pass deps.guard).");
+  const guard = deps.guard;
+  const limits = limitsFromEnv(env);
+
+  const key = (name: string, forWhat: string) => {
+    const v = env[name]?.trim();
+    if (!v) throw new ProviderConfigError(`${forWhat} needs ${name}. Set it in the env group, or use AI_PROVIDER=fake.`);
+    return v;
+  };
+  const gemini = (): GeminiConfig => ({
+    apiKey: key("GEMINI_API_KEY", `AI_PROVIDER=${mode}`), model: env.GEMINI_MODEL?.trim() || DEFAULT_MODELS.gemini,
+    baseUrl: env.GEMINI_BASE_URL, guard, limits, fetch: deps.fetch,
+  });
+  const openaiLike = (provider: "openai" | "groq", model: string) => ({
+    provider, model, guard, limits, fetch: deps.fetch,
+    apiKey: key(provider === "openai" ? "OPENAI_API_KEY" : "GROQ_API_KEY", `${provider}`),
+    baseUrl: provider === "openai" ? env.OPENAI_BASE_URL || OPENAI_BASE : env.GROQ_BASE_URL || GROQ_BASE,
+  });
+
+  const defaults = mode === "custom" ? {} : { transcribe: "gemini", grade: "gemini" };
+  const t = env.TRANSCRIBE_PROVIDER?.trim() || defaults.transcribe;
+  const g = env.GRADE_PROVIDER?.trim() || defaults.grade;
+  if (!t || !(TRANSCRIBE_PROVIDERS as readonly string[]).includes(t)) {
+    throw new ProviderConfigError(`TRANSCRIBE_PROVIDER=${t ?? "(unset)"} isn't one of ${TRANSCRIBE_PROVIDERS.join(", ")}.`);
+  }
+  if (!g || !(GRADE_PROVIDERS as readonly string[]).includes(g)) {
+    throw new ProviderConfigError(`GRADE_PROVIDER=${g ?? "(unset)"} isn't one of ${GRADE_PROVIDERS.join(", ")}.`);
+  }
+
+  let transcriber: Transcriber;
+  if (t === "gemini") transcriber = geminiTranscriber(gemini());
+  else transcriber = openaiTranscriber(openaiLike(t as "openai" | "groq", env.TRANSCRIBE_MODEL?.trim() || DEFAULT_MODELS.transcribe[t]));
+
+  let grader: Grader;
+  if (g === "gemini") grader = geminiGrader(gemini());
+  else if (g === "anthropic") {
+    grader = anthropicGrader({ apiKey: key("ANTHROPIC_API_KEY", "GRADE_PROVIDER=anthropic"), model: env.GRADE_MODEL?.trim() || DEFAULT_MODELS.grade.anthropic, guard, limits });
+  } else {
+    const model = env.GRADE_MODEL?.trim() || DEFAULT_MODELS.grade[g];
+    if (!model) throw new ProviderConfigError(`GRADE_PROVIDER=${g} needs GRADE_MODEL (a model that supports JSON schema output).`);
+    grader = openaiGrader(openaiLike(g as "openai" | "groq", model));
+  }
+
+  return mode === "gemini-audio" ? { transcriber, grader, audioGrader: geminiAudioGrader(gemini()) } : { transcriber, grader };
 }
