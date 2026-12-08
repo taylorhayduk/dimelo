@@ -1,19 +1,20 @@
 // How many words does the user know, counting the ones never tested?
 //
-// Input: every tested word with its frequency rank and whether it's known (active or
-// better). Two estimators:
+// Four estimators, all pure and deterministic. latentEstimate (bottom of the file) is
+// the default: it reads every answer on every tested word, right or wrong, at any
+// mastery level. The other three see one bit per word (active or better, or not):
 //
 // 1. bandEstimate: the method from Taylor's own progress page. Split ranks into bands
 //    of 500, take the known share in each band, shrink it toward neighboring bands when
-//    the sample is small, apply it to the whole band.
-// 2. logisticEstimate (the default): fit P(known | rank) = sigmoid(a + b * ln(rank / pivot))
-//    over all tested words at once, with a weak prior, then add up the curve over the
-//    untested words. This is a one-parameter-per-axis item-response model whose item
-//    difficulty is log frequency, which is how vocabulary-size tests are built. It uses
-//    every data point for every band, extrapolates sensibly into bands nobody tested yet,
-//    and gives an honest interval. docs/journey.md has the reasoning and a comparison.
+//    the sample is small, apply it to the whole band. This is also how paper vocabulary
+//    size tests (VST) score: sample per frequency band, multiply up.
+// 2. logisticEstimate: fit P(known | rank) = sigmoid(a + b * ln(rank / pivot)) over all
+//    tested words at once, with a weak prior, then add up the curve over the untested
+//    words. A Rasch-style item model whose item difficulty is log frequency.
+// 3. anchoredEstimate: bands pulled toward that curve (the previous default).
 //
-// Both are pure and deterministic.
+// packages/fold/scripts/compare-estimators.ts compares them on simulated learners, and
+// docs/journey.md has the results.
 
 export interface TestedWord {
   /** 1-based frequency rank in the corpus. */
@@ -22,7 +23,7 @@ export interface TestedWord {
 }
 
 export interface Estimate {
-  method: "logistic" | "bands" | "anchored";
+  method: "logistic" | "bands" | "anchored" | "latent";
   /** Expected number of known words among ranks 1..total. */
   known: number;
   /** 90% interval. */
@@ -287,5 +288,170 @@ export function anchoredEstimate(words: readonly TestedWord[], opts: LogisticOpt
     low: Math.max(lg.testedKnown, mean - Z90 * sd),
     high: Math.min(maxKnown, mean + Z90 * sd),
     tested: lg.tested, testedKnown: lg.testedKnown, total,
+  };
+}
+
+// ---------------------------------------------------------------------------------------
+// The latent-knowledge estimate: every answer, at every level, right or wrong.
+//
+// The estimators above see one bit per word: active or better, or not. That throws away
+// most of what the ledger says. A word answered right five times and a word guessed
+// right once both read "known"; a word missed once after four right answers reads
+// "unknown". Here each word is either known or not (hidden), and answers are noisy
+// evidence about it: a known word is answered right with probability 1 - slip, an
+// unknown one with probability guess. That is the slip/guess item model from cognitive
+// diagnosis (DINA). Whether a word is known follows the same curve as before,
+// P(known | rank) = sigmoid(a + b * ln(rank / pivot)), with the same prior.
+//
+// Fit by EM. E step: for each tested word, q = P(known | its answers, its rank). M step:
+// refit the curve to those soft labels, then slip and guess as weighted shares with Beta
+// priors, so one answer per word still works (the priors carry it). Estimate = sum of q over tested words + the curve
+// over untested ones. The interval comes from a Laplace approximation (numeric
+// curvature of the log posterior) and the delta method. docs/journey.md has the
+// comparison by simulation that picked this over the band and logistic estimators.
+// ---------------------------------------------------------------------------------------
+
+export interface AnsweredWord {
+  /** 1-based frequency rank in the corpus. */
+  rank: number;
+  /** Graded answers on this word, and how many were right. */
+  attempts: number;
+  correct: number;
+}
+
+export interface LatentOptions extends LogisticOptions {
+  /** Beta priors on the answer noise. Defaults: slip ~ Beta(4, 40) (mode 7%), guess ~ Beta(4, 24) (mode 12%), each worth ~40 answers, so a handful of answers can't talk the model into "every miss was a slip". */
+  slipPrior?: [number, number];
+  guessPrior?: [number, number];
+  /**
+   * Hold slip and guess at their prior modes instead of learning them from the answers.
+   * Learning them did better in simulation (it copes with a lenient or harsh grader).
+   * One side effect: extra misses on words you otherwise get right raise the slip rate,
+   * which makes misses elsewhere slightly less damning.
+   */
+  fixedNoise?: boolean;
+  bandSize?: number;
+}
+
+export interface LatentBand {
+  from: number;
+  to: number;
+  tested: number;
+  /** Tested words by what the answers say: P(known) at least 0.5, below it, and the sum of P(known). */
+  known: number;
+  missed: number;
+  expectedKnown: number;
+  /** Mean of the fitted curve over the band: the share assumed for its untested words. */
+  curve: number;
+}
+
+export interface LatentEstimate extends Estimate {
+  method: "latent";
+  fit: LogisticFit;
+  halfRank: number;
+  slip: number;
+  guess: number;
+  /** P(known) per tested word, in input order. */
+  posterior: number[];
+  bands: LatentBand[];
+}
+
+export function latentEstimate(words: readonly AnsweredWord[], opts: LatentOptions): LatentEstimate | null {
+  if (words.length === 0) return null;
+  const { total } = opts;
+  check(words.map((w) => ({ rank: w.rank, known: true })), total);
+  for (const w of words) {
+    if (!(Number.isInteger(w.attempts) && w.attempts >= 1 && Number.isInteger(w.correct) && w.correct >= 0 && w.correct <= w.attempts)) {
+      throw new RangeError(`rank ${w.rank}: ${w.correct} right of ${w.attempts}`);
+    }
+  }
+  const pivot = opts.pivot ?? total / 4;
+  const prior = opts.prior ?? DEFAULT_PRIOR;
+  const [sa, sb] = opts.slipPrior ?? [4, 40], [ga, gb] = opts.guessPrior ?? [4, 24];
+  const pa = 1 / prior.a.sd ** 2, pb = 1 / prior.b.sd ** 2;
+  const n = words.length;
+  const xs = words.map((w) => Math.log(w.rank / pivot));
+
+  let a = prior.a.mean, b = prior.b.mean;
+  let slip = (sa - 1) / (sa + sb - 2), guess = (ga - 1) / (ga + gb - 2);
+  const q = new Array<number>(n).fill(0.5);
+  // log P(answers | known) - log P(answers | unknown)
+  const lr = (i: number, s: number, g: number) =>
+    words[i].correct * (Math.log(1 - s) - Math.log(g)) + (words[i].attempts - words[i].correct) * (Math.log(s) - Math.log(1 - g));
+
+  for (let iter = 0; iter < 1000; iter++) {
+    const prev = [a, b, slip, guess];
+    // E step: P(known | answers, rank). Prior log-odds from the curve plus the answers' evidence.
+    for (let i = 0; i < n; i++) q[i] = sigmoid(a + b * xs[i] + lr(i, slip, guess));
+    // M step, curve: soft-label logistic regression with the prior.
+    for (let k = 0; k < 20; k++) {
+      let gA = -(a - prior.a.mean) * pa, gB = -(b - prior.b.mean) * pb, hAA = pa, hAB = 0, hBB = pb;
+      for (let i = 0; i < n; i++) {
+        const x = xs[i], p = sigmoid(a + b * x), w = p * (1 - p), r = q[i] - p;
+        gA += r; gB += r * x; hAA += w; hAB += w * x; hBB += w * x * x;
+      }
+      const det = hAA * hBB - hAB * hAB, dA = (hBB * gA - hAB * gB) / det, dB = (hAA * gB - hAB * gA) / det;
+      a += dA; b += dB;
+      if (Math.abs(dA) + Math.abs(dB) < 1e-12) break;
+    }
+    // M step, rates: MAP under the Beta priors.
+    let wrongK = 0, triesK = 0, rightU = 0, triesU = 0;
+    for (let i = 0; i < n; i++) {
+      const { attempts: t, correct: c } = words[i];
+      wrongK += q[i] * (t - c); triesK += q[i] * t; rightU += (1 - q[i]) * c; triesU += (1 - q[i]) * t;
+    }
+    // Clamped so a known word is always answered right more often than an unknown one.
+    if (!opts.fixedNoise) slip = Math.min(Math.max((wrongK + sa - 1) / (triesK + sa + sb - 2), 1e-4), 0.45);
+    if (!opts.fixedNoise) guess = Math.min(Math.max((rightU + ga - 1) / (triesU + ga + gb - 2), 1e-4), 0.45);
+    if ([a, b, slip, guess].reduce((d, v, j) => d + Math.abs(v - prev[j]), 0) < 1e-9) break;
+  }
+
+  // Laplace approximation: curvature of the log posterior in (a, b), slip and guess held
+  // at their estimates. Per word, -d²/dz² log P(answers | z) = p(1-p) - q(1-q).
+  let hAA = pa, hAB = 0, hBB = pb;
+  for (let i = 0; i < n; i++) {
+    const x = xs[i], p = sigmoid(a + b * x), w = Math.max(0, p * (1 - p) - q[i] * (1 - q[i]));
+    hAA += w; hAB += w * x; hBB += w * x * x;
+  }
+  const det = hAA * hBB - hAB * hAB;
+  const fit: LogisticFit = { a, b, pivot, cov: [[hBB / det, -hAB / det], [-hAB / det, hAA / det]] };
+
+  // Known words = q over tested words + the curve over untested ones. Variance: the coin
+  // flips of every word, plus the curve's uncertainty through every word it touches
+  // (delta method: d q / d z = q(1-q) for tested words, p(1-p) for untested).
+  const byRank = new Map(words.map((w, i) => [w.rank, i]));
+  let mean = 0, bern = 0, gA = 0, gB = 0;
+  for (let r = 1; r <= total; r++) {
+    const i = byRank.get(r), x = Math.log(r / pivot);
+    const v = i === undefined ? sigmoid(a + b * x) : q[i], dv = v * (1 - v);
+    mean += v; bern += dv; gA += dv; gB += dv * x;
+  }
+  const [[caa, cab], [, cbb]] = fit.cov;
+  const sd = Math.sqrt(bern + gA * gA * caa + 2 * gA * gB * cab + gB * gB * cbb);
+
+  const size = opts.bandSize ?? 500;
+  const bands: LatentBand[] = [];
+  let testedKnown = 0;
+  for (let from = 1; from <= total; from += size) {
+    const to = Math.min(total, from + size - 1);
+    const band: LatentBand = { from, to, tested: 0, known: 0, missed: 0, expectedKnown: 0, curve: 0 };
+    for (let r = from; r <= to; r++) {
+      band.curve += pKnown(fit, r);
+      const i = byRank.get(r);
+      if (i === undefined) continue;
+      band.tested++; band.expectedKnown += q[i];
+      if (q[i] >= 0.5) band.known++; else band.missed++;
+    }
+    band.curve /= to - from + 1;
+    testedKnown += band.known;
+    bands.push(band);
+  }
+  const halfRank = b < 0 ? Math.min(total, Math.max(1, pivot * Math.exp(-a / b))) : a >= 0 ? total : 1;
+  return {
+    method: "latent", fit, halfRank, slip, guess, posterior: [...q], bands,
+    known: mean, sd,
+    low: Math.max(0, mean - Z90 * sd),
+    high: Math.min(total, mean + Z90 * sd),
+    tested: n, testedKnown, total,
   };
 }

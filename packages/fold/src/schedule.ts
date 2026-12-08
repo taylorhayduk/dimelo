@@ -10,7 +10,7 @@
 // No clocks, no randomness, no I/O: the same inputs always give the same deck, so
 // any deck can be replayed from the ledger, and every card says why it was picked.
 import { ACTIVE, foldMastery, levelOf } from "./mastery.js";
-import { fitLogistic, pKnown as curveAt } from "./estimate.js";
+import { latentEstimate, pKnown as curveAt } from "./estimate.js";
 import { DAY_MS, foldEvents, recurringTags, toEvents, type ItemSchedule, type SchedFact } from "./spacing.js";
 
 /** The parts of a corpus the scheduler reads. @dimelo/corpus's Corpus satisfies it. */
@@ -60,9 +60,8 @@ export interface ScheduleOptions {
   /** Cards in the deck. Default 20. */
   size?: number;
   /**
-   * P(known) for a vocab rank. Default: the word map's own curve (fitLogistic over
-   * every tested word, known = mastery ACTIVE or better), so probing and the vocab
-   * estimate always agree. "band" uses each band's first-sight hit rate instead.
+   * P(known) for a vocab rank. Default: the vocab estimate's own curve (latentEstimate
+   * over every answer on every tested word), so probing and the estimate always agree. "band" uses each band's first-sight hit rate instead.
    */
   pKnown?: ((rank: number) => number) | "band";
   /** Whether an item counts as known for prerequisite gating. Default: mastery level ACTIVE or better. */
@@ -161,9 +160,12 @@ export function schedule(corpus: SchedCorpus, facts: readonly SchedFact[], now: 
   let pFn: ((rank: number) => number) | undefined;
   if (opts.pKnown === undefined) {
     const total = corpus.vocab.length;
-    const tested = corpus.vocab.filter((v) => mastery.has(v.id)).map((v) => ({ rank: v.rank, known: levelOf(mastery, v.id) >= ACTIVE }));
-    const fit = fitLogistic(tested, { total });
-    pFn = (rank) => curveAt(fit, rank);
+    const answered = corpus.vocab.flatMap((v) => {
+      const s = mastery.get(v.id);
+      return s ? [{ rank: v.rank, attempts: s.n, correct: s.correct }] : [];
+    });
+    const fit = latentEstimate(answered, { total })?.fit;
+    pFn = (rank) => (fit ? curveAt(fit, rank) : curveAt({ a: 0, b: -1.5, pivot: total / 4, cov: [[0, 0], [0, 0]] }, rank));
   } else if (opts.pKnown !== "band") pFn = opts.pKnown;
   const bands = bandStats(corpus, sched, pFn);
 

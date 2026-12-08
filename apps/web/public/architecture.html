@@ -189,7 +189,7 @@ sequenceDiagram
       <div class="diagram"><pre class="mermaid">
 flowchart LR
   facts[("facts")] -- listFacts --> fm["foldMastery<br/>(monoid: levels per item)"]
-  fm --> pv["progressFromState<br/>levels string · vocab estimate · grammar level"]
+  fm --> pv["progressFromState<br/>levels string · latentEstimate (every answer) · grammar level"]
   pv --> apiP["GET /api/progress"]
   map["corpusMap<br/>(static, cached 1h)"] --> apiM["GET /api/corpus/map"]
   apiP & apiM --> page["progress.html<br/>joins levels to lemmas in the browser"]
@@ -312,7 +312,7 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method GET">GET</span> <code>/api/me</code> <span class="pill auth">auth</span></td><td>–</td><td><code>SessionUser</code></td><td>Who is signed in.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/vocab</code></td><td><code>?level=A1..C1&amp;limit=1..500&amp;offset</code></td><td><code>{ corpus, version, total, limit, offset, items: VocabItem[] }</code></td><td>Pages the corpus (8,000 words) from memory.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/corpus/map</code></td><td>–</td><td><code>CorpusMap</code></td><td>Static half of the progress page. <code>Cache-Control: max-age=3600</code>.</td></tr>
-          <tr><td><span class="method GET">GET</span> <code>/api/progress</code> <span class="pill auth">auth</span></td><td><code>?demo</code> skips auth</td><td><code>{ demo: boolean; corpus; version } &amp; ProgressView</code></td><td>Folds the user's facts into levels and estimates. <code>?demo</code> folds a seeded simulated learner, nothing stored.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/progress</code> <span class="pill auth">auth</span></td><td><code>?demo</code> skips auth</td><td><code>{ demo: boolean; corpus; version } &amp; ProgressView</code></td><td>Folds the user's facts into levels and estimates: <code>vocab.estimate</code> (latent model: known, 90% range, slip, guess, curve fit), <code>vocab.posterior</code> (P(known) digit per rank), <code>vocab.curve</code> (with 90% band), <code>vocab.observed</code> (tested, known, missed per rank bin). <code>?demo</code> folds a seeded simulated learner, nothing stored.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/deck</code> <span class="pill auth">auth</span></td><td><code>?size=1..50&amp;exclude=id,id</code></td><td><code>Plan &amp; { cards: (PlannedCard &amp; CardPrompt)[] }</code></td><td>Next deck from <code>schedule()</code>, in-process. Never stored.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td><code>RecordFactBody</code></td><td><code>202 { taskRunId, attemptId }</code> · <code>400 { error }</code></td><td>Validates, then starts <code>recordFacts</code>. Doesn't write the ledger itself.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td>–</td><td><code>Fact[]</code></td><td>The user's raw ledger, in fold order.</td></tr>
@@ -396,7 +396,7 @@ corpusOf("es:vocab:casa:noun") === "es"</code></pre>
           <ul>
             <li><code>mastery.ts</code>: 7 levels <em>new → mastered</em>; a monoid, so <code>fold(xs ++ ys) = fold(xs) &lt;&gt; fold(ys)</code>.</li>
             <li><code>spacing.ts</code>: per-item SM-2 style schedule (due, ease, streak, lapses).</li>
-            <li><code>estimate.ts</code>: known-word estimate, logistic curve over rank.</li>
+            <li><code>estimate.ts</code>: known-word estimate. Default <code>latentEstimate</code>: slip/guess model over every answer, logistic curve over log rank, fit by EM. <code>scripts/compare-estimators.ts</code> compares it with the band, isotonic and anchored methods.</li>
             <li><code>grammar.ts</code>, <code>progress.ts</code>: levels for the progress page.</li>
             <li><code>schedule.ts</code>: the deck: review / learn / probe / grammar, each card with a <code>why</code>.</li>
             <li><code>session.ts</code>: the practice session reducer (pending → graded, retries).</li>
@@ -490,7 +490,15 @@ review(s): { stillWrong; recovered; foundKnown; foundUnknown;
 // @dimelo/fold — mastery.ts
 const MASTERY = ["new","seen","familiar","passive",
                  "active","solid","mastered"];
-foldMastery(facts: Iterable&lt;FoldFact&gt;): Map&lt;itemId, ItemStats&gt;</code></pre>
+foldMastery(facts: Iterable&lt;FoldFact&gt;): Map&lt;itemId, ItemStats&gt;
+
+// @dimelo/fold — estimate.ts
+interface AnsweredWord { rank: number; attempts: number; correct: number }
+latentEstimate(words: AnsweredWord[], { total }): {
+  known; low; high; sd; slip; guess; fit: { a; b; pivot; cov };
+  posterior: number[];        // P(known) per tested word
+  bands: { from; to; tested; known; missed; expectedKnown; curve }[];
+} | null</code></pre>
       </div>
     </section>
 
@@ -514,7 +522,7 @@ npm run dev:web         # Express on :3000  →  open /architecture
 npm test                # Vitest projects: web, workflows, db, corpus, fold, testkit</code></pre>
     </section>
 
-    <footer>Drawn by hand from the code at commit <code>bee466f</code> (2026-12-08). If a route, table or task changes, update this page in the same commit. Diagrams use Mermaid, loaded from a CDN; no build step.</footer>
+    <footer>Drawn by hand from the code (last updated with the latent vocab estimate, 2026-12-08). If a route, table or task changes, update this page in the same commit. Diagrams use Mermaid, loaded from a CDN; no build step.</footer>
   </main>
 </div>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchoredEstimate, bandEstimate, fitLogistic, logisticEstimate, logisticLearner, pKnown, rng, sampleRanks, type TestedWord } from "../src/index.js";
+import { ACTIVE, anchoredEstimate, bandEstimate, fitLogistic, latentEstimate, logisticEstimate, logisticLearner, pKnown, rng, sampleRanks, type AnsweredWord, type TestedWord } from "../src/index.js";
 
 const TOTAL = 8000;
 
@@ -97,4 +97,99 @@ describe("anchored estimate on simulated learners", () => {
       });
     }
   }
+});
+
+describe("latentEstimate (the default): every answer, right or wrong, at every level", () => {
+  const w = (rank: number, correct: number, attempts: number): AnsweredWord => ({ rank, correct, attempts });
+
+  it("returns null with nothing tested and rejects impossible answers", () => {
+    expect(latentEstimate([], { total: TOTAL })).toBeNull();
+    expect(() => latentEstimate([w(1, 3, 2)], { total: TOTAL })).toThrow(RangeError);
+    expect(() => latentEstimate([w(1, 0, 0)], { total: TOTAL })).toThrow(RangeError);
+    expect(() => latentEstimate([w(9000, 1, 1)], { total: TOTAL })).toThrow(RangeError);
+  });
+
+  it("reads each tested word by its answers: more right answers, more sure", () => {
+    const words = [w(10, 5, 5), w(800, 0, 3), w(1500, 1, 1), w(1600, 4, 4), w(3000, 1, 2)];
+    const e = latentEstimate(words, { total: TOTAL })!;
+    const [sure, missed, once, often, mixed] = e.posterior;
+    expect(sure).toBeGreaterThan(0.95);
+    expect(missed).toBeLessThan(0.2);
+    expect(often).toBeGreaterThan(once);
+    expect(mixed).toBeGreaterThan(0.05);
+    expect(mixed).toBeLessThan(once);
+    expect(e.testedKnown).toBe(3); // 1 of 2 right on a rare word reads as more likely a lucky guess
+    expect(e.bands[1]).toMatchObject({ tested: 1, known: 0, missed: 1 });
+  });
+
+  it("counts misses: turning right answers into misses lowers the estimate", () => {
+    const random = rng(5);
+    const base = sampleRanks(random, 200, TOTAL, "frequent").map((rank) => w(rank, rank < 2000 ? 2 : 0, 2));
+    const missy = base.map((x) => (x.correct === 2 && x.rank % 3 === 0 ? { ...x, correct: 0 } : x));
+    expect(latentEstimate(missy, { total: TOTAL })!.known).toBeLessThan(latentEstimate(base, { total: TOTAL })!.known);
+  });
+
+  it("is deterministic, ignores input order and keeps the interval sane", () => {
+    const random = rng(8), learner = logisticLearner(0.3, -1.6);
+    const words = sampleRanks(random, 300, TOTAL, "frequent").map((rank) => {
+      const k = random() < learner.pKnow(rank), t = 1 + Math.floor(random() * 3);
+      let c = 0; for (let i = 0; i < t; i++) if (random() < (k ? 0.92 : 0.15)) c++;
+      return w(rank, c, t);
+    });
+    const a = latentEstimate(words, { total: TOTAL })!, b = latentEstimate([...words].reverse(), { total: TOTAL })!;
+    expect(b.known).toBeCloseTo(a.known, 6);
+    expect(a.low).toBeLessThan(a.known);
+    expect(a.known).toBeLessThan(a.high);
+    expect(a.bands.reduce((s, x) => s + x.tested, 0)).toBe(300);
+  });
+
+  it("learns the answer noise from repeated answers", () => {
+    const random = rng(13), learner = logisticLearner(0, -1.5);
+    const words = sampleRanks(random, 2000, TOTAL, "uniform").map((rank) => {
+      const k = random() < learner.pKnow(rank);
+      let c = 0; for (let i = 0; i < 4; i++) if (random() < (k ? 0.9 : 0.2)) c++;
+      return w(rank, c, 4);
+    });
+    const e = latentEstimate(words, { total: TOTAL })!;
+    expect(e.slip).toBeCloseTo(0.1, 1);
+    expect(e.guess).toBeCloseTo(0.2, 1);
+    expect(e.fit.b).toBeCloseTo(-1.5, 0);
+  });
+
+  // The comparison behind the switch (docs/journey.md; the full table comes from
+  // scripts/compare-estimators.ts). Answers are noisy: a known word is answered right 92%
+  // of the time, an unknown one 15%. The binary estimators see "active or better".
+  it("beats the binary estimators on noisy answers: lower error, little bias, honest interval", () => {
+    const shapes = [logisticLearner(0, -1.5).pKnow, logisticLearner(0.4, -1.6).pKnow, (r: number) => (r < 2500 ? 0.9 : 0.1)];
+    const err = { latent: 0, anchored: 0 }, bias = { latent: 0, anchored: 0 };
+    let covered = 0, runs = 0;
+    for (const [si, pKnow] of shapes.entries()) {
+      for (const tries of [1, 4]) {
+        for (let seed = 0; seed < 15; seed++) {
+          const random = rng(seed * 101 + si * 7 + tries);
+          const truth = Array.from({ length: TOTAL }, (_, i) => random() < pKnow(i + 1));
+          const actual = truth.filter(Boolean).length;
+          const answered: (AnsweredWord & { level: number })[] = sampleRanks(random, 300, TOTAL, "frequent").map((rank) => {
+            const t = 1 + Math.floor(random() * tries);
+            let level = 0, c = 0;
+            for (let i = 0; i < t; i++) {
+              const right = random() < (truth[rank - 1] ? 0.92 : 0.15);
+              if (right) c++;
+              level = right ? (level === 0 ? ACTIVE : Math.min(level + 1, 6)) : Math.max(level - 2, 1);
+            }
+            return { rank, attempts: t, correct: c, level };
+          });
+          const lt = latentEstimate(answered, { total: TOTAL })!;
+          const an = anchoredEstimate(answered.map((x) => ({ rank: x.rank, known: x.level >= ACTIVE })), { total: TOTAL })!;
+          err.latent += Math.abs(lt.known - actual); err.anchored += Math.abs(an.known - actual);
+          bias.latent += lt.known - actual; bias.anchored += an.known - actual;
+          if (lt.low <= actual && actual <= lt.high) covered++;
+          runs++;
+        }
+      }
+    }
+    expect(err.latent).toBeLessThan(0.9 * err.anchored);
+    expect(Math.abs(bias.latent)).toBeLessThan(0.5 * Math.abs(bias.anchored));
+    expect(covered / runs).toBeGreaterThanOrEqual(0.8);
+  });
 });

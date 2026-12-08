@@ -44,6 +44,17 @@ describe("GET /api/progress", () => {
     expect(res.body.vocab.levels.slice(0, 4)).toBe("1444");
     expect(res.body.vocab.tested).toBe(40);
     expect(res.body.vocab.estimate.known).toBeGreaterThan(30);
+    // Every tested word is read from its answers: 30 right (known), 10 missed.
+    const v = res.body.vocab;
+    expect(v.estimate.testedKnown + v.estimate.testedMissed).toBe(40);
+    expect(v.estimate.testedMissed).toBe(10);
+    expect(v.posterior).toHaveLength(es.vocab.length);
+    expect(v.posterior[0]).toMatch(/[0-4]/); // missed
+    expect(v.posterior[1]).toMatch(/[5-9]/); // right
+    expect(v.posterior[40]).toBe(".");       // untested
+    expect(v.observed.reduce((s: number, b: { tested: number }) => s + b.tested, 0)).toBe(40);
+    expect(v.observed[0]).toMatchObject({ from: 1, to: 100, tested: 40, known: 30, missed: 10 });
+    for (const pt of v.curve) expect(pt.lo <= pt.p && pt.p <= pt.hi).toBe(true);
     expect(res.body.grammar.levels).toHaveLength(es.grammar.length);
   });
 
