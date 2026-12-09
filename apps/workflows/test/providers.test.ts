@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import { getPlacementSentence } from "@dimelo/corpus";
 import type { AttemptCard } from "@dimelo/db";
 import { providersFromEnv, ProviderConfigError } from "../src/providers/index.js";
-import { geminiAudioGrader, geminiGrader, geminiTranscriber } from "../src/providers/gemini.js";
+import { geminiAudioGrader, geminiCardWriter, geminiGrader, geminiTranscriber } from "../src/providers/gemini.js";
 import { GROQ_BASE, openaiGrader, openaiTranscriber } from "../src/providers/openai.js";
 import { ProviderError } from "../src/providers/http.js";
 import { GraderOutputError } from "../src/providers/prompt.js";
@@ -65,6 +65,20 @@ describe("Gemini", () => {
     expect(body.contents[0].parts[0].inline_data).toEqual({ mime_type: "audio/webm", data: audio.toString("base64") });
     for (const leak of [s.es, "tuviera", "entero"]) expect(sent[0].body as string).not.toContain(leak);
     expect(guard.log[0]).toMatchObject({ purpose: "transcribe", provider: "gemini", audioTokens: 160, inputTokens: 900, outputTokens: 290, attemptId });
+  });
+
+  it("writes cards a few specs per call, logs the spend, and keeps only cards that check out", async () => {
+    const specs = Array.from({ length: 7 }, (_, position) => ({ position, direction: "en-es" as const, length: "phrase" as const, targets: ["es:vocab:casa:noun"] }));
+    const reply = (from: number, to: number) => geminiReply(JSON.stringify({ cards: specs.slice(from, to).map((sp) => ({
+      position: sp.position, prompt: "my house", answer: sp.position === 1 ? "mi hogar" : "mi casa", items: [{ itemId: "es:vocab:casa:noun", form: "casa" }],
+    })) }));
+    const { fetch, sent } = recorder(reply(0, 6), reply(6, 7));
+    const guard = memorySpendGuard(1);
+    const cards = await geminiCardWriter(cfg(fetch, guard)).write(specs, { learnerLevel: "A2" });
+    expect(sent).toHaveLength(2); // 6 + 1
+    expect(JSON.parse(sent[0].body as string).generationConfig.responseJsonSchema.properties.cards).toBeTruthy();
+    expect(cards.map((c) => c?.reference ?? null)).toEqual(["mi casa", null, "mi casa", "mi casa", "mi casa", "mi casa", "mi casa"]); // "casa" isn't in "mi hogar"
+    expect(guard.log.map((u) => u.purpose)).toEqual(["write", "write"]);
   });
 
   it("grades with a JSON schema and returns ledger-ready checks", async () => {
