@@ -52,22 +52,59 @@ export const ROUND = {
   sentenceAt: ACTIVE,
   /** How many grammar points a round's sentences rotate through. */
   partners: 4,
+  /** Minutes an item rests after you're asked it, so the next round brings other items. */
+  cooldownMinutes: 20,
 } as const;
+
+/** An item you were asked recently, from the attempts inbox. */
+export interface RecentItem {
+  itemId: string;
+  /** When it was asked (ms or Date). */
+  at: Date | number;
+  /** False while the answer waits for grading (or grading failed): the facts don't know about it yet. */
+  graded: boolean;
+}
 
 /** The round's specs, plus the scheduler's plan when there is one (not for drills). */
 export interface PlanOptions {
   /** Which verbs the configured writer can drill in a tense. Default: all. The keyless writer only conjugates regular verbs. */
   canDrill?: (verbId: string, grammarId: string) => boolean;
+  /**
+   * Items you were just asked. Planning reads only facts, and facts arrive when an
+   * answer is graded, so without this a new round would ask the same items again.
+   * Ungraded items are always left out; anything asked in the last
+   * ROUND.cooldownMinutes rests too, unless that would leave a weak-spots round empty.
+   */
+  recent?: readonly RecentItem[];
+}
+
+/** The items to rest: ungraded ones, and everything asked within the cooldown. */
+export function restingItems(recent: readonly RecentItem[], now: number): { ungraded: Set<string>; cooling: Set<string> } {
+  const since = now - ROUND.cooldownMinutes * 60_000;
+  const ungraded = new Set<string>();
+  const cooling = new Set<string>();
+  for (const r of recent) {
+    const at = r.at instanceof Date ? r.at.getTime() : r.at;
+    if (!r.graded) ungraded.add(r.itemId);
+    if (at >= since) cooling.add(r.itemId);
+  }
+  return { ungraded, cooling };
 }
 
 export function planRound(corpus: CardCorpus, facts: readonly SchedFact[], now: Date | number, settings: RoundSettings, opts: PlanOptions = {}) {
   const size = Math.min(Math.max(settings.size ?? ROUND.size, 1), 50);
-  const mastery = foldMastery(facts.filter((f) => new Date(f.createdAt).getTime() <= (now instanceof Date ? now.getTime() : now)));
+  const t = now instanceof Date ? now.getTime() : now;
+  const mastery = foldMastery(facts.filter((f) => new Date(f.createdAt).getTime() <= t));
+  const { ungraded, cooling } = restingItems(opts.recent ?? [], t);
+  const resting = new Set([...ungraded, ...cooling]);
   if (settings.focus === "drill") {
     if (!settings.drill || !corpus.grammar.some((g) => g.id === settings.drill)) throw new RangeError(`Unknown drill ${JSON.stringify(settings.drill)}`);
-    return { specs: drillSpecs(corpus, mastery, settings.drill, size, settings.direction, opts.canDrill), plan: null };
+    return { specs: drillSpecs(corpus, mastery, settings.drill, size, settings.direction, opts.canDrill, resting), plan: null };
   }
-  const plan = schedule(corpus, facts, now, { size, focus: settings.focus === "weak" ? "weak" : "mix" });
+  const focus = settings.focus === "weak" ? "weak" : "mix";
+  let plan = schedule(corpus, facts, now, { size, focus, exclude: resting });
+  // Weak spots is only what you got wrong: rather than an empty round, let the cooling ones back in.
+  if (focus === "weak" && !plan.cards.length && cooling.size) plan = schedule(corpus, facts, now, { size, focus, exclude: ungraded });
   const partners = grammarPartners(corpus, mastery);
   const grammarIds = new Set(corpus.grammar.map((g) => g.id));
   let alt = 0;
@@ -118,13 +155,16 @@ export function grammarPartners(corpus: SchedCorpus, mastery: MasteryState): str
 export function drillSpecs(
   corpus: CardCorpus, mastery: MasteryState, grammar: string, size: number, direction: Direction | "both",
   canDrill: (verbId: string, grammarId: string) => boolean = () => true,
+  resting: ReadonlySet<string> = new Set(),
 ): CardSpec[] {
   const verbs = corpus.vocab.filter((v) => v.pos === "verb" && canDrill(v.id, grammar)).sort((a, b) => a.rank - b.rank);
   const tier = (id: string) => {
     const l = levelOf(mastery, id);
     return l >= ACTIVE ? 0 : l > 0 ? 1 : 2;
   };
-  const picked = [...verbs].sort((a, b) => tier(a.id) - tier(b.id) || a.rank - b.rank).slice(0, size);
+  // Verbs you were just drilled on go last, so the next round brings other verbs.
+  const rest = (id: string) => (resting.has(id) ? 1 : 0);
+  const picked = [...verbs].sort((a, b) => rest(a.id) - rest(b.id) || tier(a.id) - tier(b.id) || a.rank - b.rank).slice(0, size);
   return picked.map((v, position) => ({
     position, kind: "drill", length: "phrase", targets: [v.id, grammar],
     direction: direction === "both" ? (position % 2 ? "es-en" : "en-es") : direction,

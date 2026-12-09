@@ -174,10 +174,14 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow, ro
     const userId = (req as Authed).user.id;
     const settings = roundSettings(req.body ?? {});
     if (typeof settings === "string") return void res.status(400).json({ error: settings });
-    const [facts, tallies] = await Promise.all([listFacts(pool, userId), placementTallies(pool, userId)]);
+    const [facts, tallies, attempts] = await Promise.all([
+      listFacts(pool, userId), placementTallies(pool, userId), listAttempts(pool, userId, { kind: "practice", limit: 200 }),
+    ]);
+    // What you were just asked rests, so a new round isn't the last one again (facts lag behind grading).
+    const recent = attempts.flatMap((a) => a.card.items.map((i) => ({ itemId: i.itemId, at: a.createdAt, graded: a.status === "graded" })));
     let specs: CardSpec[];
     try {
-      specs = planRound(corpora[DEFAULT_CORPUS], facts, new Date(), settings, { canDrill: canDrill() }).specs;
+      specs = planRound(corpora[DEFAULT_CORPUS], facts, new Date(), settings, { canDrill: canDrill(), recent }).specs;
     } catch (err) {
       if (err instanceof RangeError) return void res.status(400).json({ error: err.message });
       throw err;

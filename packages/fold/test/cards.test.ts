@@ -98,3 +98,36 @@ describe("grammarPartners", () => {
     expect(p).not.toContain("es:gram:c"); // needs b and w1
   });
 });
+
+describe("no repeats: what you were just asked rests", () => {
+  const MIN = 60_000;
+  const ids = (specs: { targets: string[] }[]) => specs.map((s) => s.targets[0]);
+
+  it("leaves out items asked a moment ago, even before their answers are graded", () => {
+    const first = planRound(corpus, [], T0, { direction: "en-es", focus: "mix" }).specs;
+    const recent = first.flatMap((s) => s.targets.map((itemId) => ({ itemId, at: T0 + MIN, graded: false })));
+    const second = planRound(corpus, [], T0 + 2 * MIN, { direction: "en-es", focus: "mix" }, { recent }).specs;
+    expect(second.length).toBeGreaterThan(0);
+    expect(ids(second).filter((id) => ids(first).includes(id))).toEqual([]);
+  });
+
+  it("brings a graded item back once its cooldown is over, but never an ungraded one", () => {
+    const facts = [fact(w(1), false, T0 - DAY), fact(w(2), false, T0 - DAY)];
+    const recent = [{ itemId: w(1), at: T0 - 30 * MIN, graded: true }, { itemId: w(2), at: T0 - 30 * MIN, graded: false }];
+    const planned = ids(planRound(corpus, facts, T0, { direction: "en-es", focus: "mix" }, { recent }).specs);
+    expect(planned).toContain(w(1));
+    expect(planned).not.toContain(w(2));
+  });
+
+  it("lets cooling misses back into a weak-spots round rather than leave it empty", () => {
+    const facts = [fact(w(1), false, T0 - MIN)];
+    const recent = [{ itemId: w(1), at: T0 - MIN, graded: true }];
+    expect(ids(planRound(corpus, facts, T0, { direction: "en-es", focus: "weak" }, { recent }).specs)).toEqual([w(1)]);
+  });
+
+  it("drills other verbs next round, the ones just drilled going last", () => {
+    const recent = [verb(5), verb(10)].map((itemId) => ({ itemId, at: T0 - MIN, graded: true }));
+    const { specs } = planRound(corpus, [], T0, { direction: "en-es", focus: "drill", drill: "es:gram:b", size: 3 }, { recent });
+    expect(ids(specs)).toEqual([verb(15), verb(20), verb(25)]);
+  });
+});

@@ -76,6 +76,16 @@ describe("POST /api/rounds", () => {
     await request(app).post("/api/rounds").set("x-test-user", userId).send({ direction: "sideways" }).expect(400);
   });
 
+  it("doesn't ask again what you just answered, even while it's still being graded", async () => {
+    const userId = await insertUser(pool);
+    const { app } = appWith();
+    const first = await request(app).post("/api/rounds").set("x-test-user", userId).send({}).expect(201);
+    for (const card of first.body.cards) await request(app).post("/api/attempts").set("x-test-user", userId).send({ cardId: card.id, answer: "x" }).expect(202);
+    const second = await request(app).post("/api/rounds").set("x-test-user", userId).send({}).expect(201);
+    const asked = new Set(first.body.cards.map((c: { prompt: string }) => c.prompt));
+    expect(second.body.cards.filter((c: { prompt: string }) => asked.has(c.prompt))).toEqual([]);
+  });
+
   it("an answer to a written card is graded against the stored card; other people's cards are refused", async () => {
     const userId = await insertUser(pool);
     const other = await insertUser(pool);
