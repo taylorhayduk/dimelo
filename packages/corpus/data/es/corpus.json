@@ -5,7 +5,7 @@
   "language": "es",
   "promptLanguage": "en",
   "kinds": ["vocab", "gram"],
-  "skills": ["recall", "form", "agreement", "choice", "pronunciation"],
+  "skills": ["recall", "form", "agreement", "choice", "pronunciation", "recognize"],
   "errorCategories": ["gender", "number", "tense", "aspect", "mood", "person", "lexical", "word-order", "spelling"],
   "files": {
     "vocab": "vocab.v2.json",

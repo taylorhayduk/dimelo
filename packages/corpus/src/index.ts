@@ -158,3 +158,6 @@ export function placementPlan(corpus = DEFAULT_CORPUS): PlacementSentence[] {
 export function getPlacementSentence(id: string): PlacementSentence | undefined {
   return corpora[corpusOf(id)]?.placement?.sentences.find((s) => s.id === id);
 }
+
+export * from "./cards.js";
+export { conjugate, isRegular, templateCard, TENSE_OF, type Tense } from "./templates.js";
