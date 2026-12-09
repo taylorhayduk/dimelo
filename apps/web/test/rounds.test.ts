@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import type pg from "pg";
-import { createPool, getAttempt, listCards } from "@dimelo/db";
+import { createPool, getAttempt, getRound, listCards } from "@dimelo/db";
+import { isRegular, TENSE_OF } from "@dimelo/corpus";
 import { createTestDatabase, insertUser, type TestDatabase } from "@dimelo/testkit";
 import { createApp } from "../src/app.js";
 import { WorkflowsUnreachableError } from "../src/workflows.js";
@@ -67,6 +68,10 @@ describe("POST /api/rounds", () => {
     expect(drills.body.find((d: { id: string }) => d.id === "es:gram:adjective-agreement")).toBeUndefined();
     const res = await request(app).post("/api/rounds").set("x-test-user", userId).send({ focus: "drill", drill: "es:gram:preterite-regular", size: 5 }).expect(201);
     expect(res.body).toMatchObject({ total: 5, cards: [] }); // all phrases: all from the writer
+    // With the keyless writer, only regular verbs and the tenses it can conjugate are offered.
+    expect(drills.body.every((d: { id: string }) => d.id in TENSE_OF)).toBe(true);
+    const specs = (await getRound(pool, res.body.roundId))!.specs;
+    expect(specs.every((s) => isRegular(s.targets[0].split(":")[2]))).toBe(true);
     await request(app).post("/api/rounds").set("x-test-user", userId).send({ focus: "drill", drill: "es:gram:adjective-agreement" }).expect(400);
     await request(app).post("/api/rounds").set("x-test-user", userId).send({ direction: "sideways" }).expect(400);
   });

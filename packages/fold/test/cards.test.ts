@@ -32,6 +32,11 @@ describe("planRound: card length grows with mastery", () => {
     expect(g).toMatchObject({ length: "sentence", targets: [g.targets[0]] });
   });
 
+  it("asks a grammar point you're learning or reviewing in a sentence too", () => {
+    const { specs } = planRound(corpus, [fact("es:gram:a", false, T0 - DAY)], T0, { direction: "en-es", focus: "weak" });
+    expect(specs).toMatchObject([{ kind: "learn", length: "sentence", targets: ["es:gram:a"] }]);
+  });
+
   it("'both' alternates direction for familiar items but always asks new ones in Spanish", () => {
     const facts = [w(1), w(2), w(3), w(4)].flatMap((id) => [fact(id, false, T0 - DAY)]);
     const { specs } = planRound(corpus, facts, T0, { direction: "both", focus: "mix" });

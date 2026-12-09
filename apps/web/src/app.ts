@@ -9,7 +9,7 @@ import {
 } from "@dimelo/db";
 import {
   cardPrompt, cardRecord, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
-  placementPlan, validateFact, wordCard, type Level,
+  isRegular, placementPlan, TENSE_OF, validateFact, wordCard, type Level,
 } from "@dimelo/corpus";
 import { ACTIVE, foldMastery, levelOf, planRound, schedule, type CardSpec, type RoundSettings } from "@dimelo/fold";
 import { corpusMap, demoFacts, progressFor } from "./progress.js";
@@ -177,7 +177,7 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow, ro
     const [facts, tallies] = await Promise.all([listFacts(pool, userId), placementTallies(pool, userId)]);
     let specs: CardSpec[];
     try {
-      specs = planRound(corpora[DEFAULT_CORPUS], facts, new Date(), settings).specs;
+      specs = planRound(corpora[DEFAULT_CORPUS], facts, new Date(), settings, { canDrill: canDrill() }).specs;
     } catch (err) {
       if (err instanceof RangeError) return void res.status(400).json({ error: err.message });
       throw err;
@@ -217,7 +217,10 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow, ro
   app.get("/api/drills", requireUser, async (req, res) => {
     const mastery = foldMastery(await listFacts(pool, (req as Authed).user.id));
     const known = (id: string) => levelOf(mastery, id) >= ACTIVE;
-    res.json(drillable.map((g) => ({ id: g.id, title: g.title, level: g.level, unlocked: g.prerequisites.every(known) })));
+    const keyless = canDrill() !== undefined;
+    res.json(drillable
+      .filter((g) => !keyless || g.id in TENSE_OF)
+      .map((g) => ({ id: g.id, title: g.title, level: g.level, unlocked: g.prerequisites.every(known) })));
   });
 
   async function writeFallbacks(roundId: string, userId: string, specs: CardSpec[]) {
@@ -368,6 +371,17 @@ function answerContext(f: Record<string, unknown>) {
 
 /** How long a round waits for its written cards before plain word cards fill the gaps. */
 export const ROUND_WAIT_MS = 30_000;
+
+/**
+ * Which verbs the card writer can drill. The keyless writer (AI_PROVIDER=fake, the
+ * default) conjugates regular verbs in a few tenses only; a model can do any. The
+ * web service and the workflow share the env group, so they agree on AI_PROVIDER.
+ */
+function canDrill(): ((verbId: string, grammarId: string) => boolean) | undefined {
+  const provider = process.env.AI_PROVIDER?.trim() || "fake";
+  if (provider !== "fake") return undefined;
+  return (verbId, grammarId) => grammarId in TENSE_OF && isRegular(getItem(verbId)?.type === "vocab" ? (getItem(verbId) as { lemma: string }).lemma : "");
+}
 
 /** Grammar points a verb drill can drill: about a verb's form, in tense, aspect or mood. */
 const drillable = corpora[DEFAULT_CORPUS].grammar.filter((g) =>

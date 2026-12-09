@@ -55,28 +55,37 @@ export const ROUND = {
 } as const;
 
 /** The round's specs, plus the scheduler's plan when there is one (not for drills). */
-export function planRound(corpus: CardCorpus, facts: readonly SchedFact[], now: Date | number, settings: RoundSettings) {
+export interface PlanOptions {
+  /** Which verbs the configured writer can drill in a tense. Default: all. The keyless writer only conjugates regular verbs. */
+  canDrill?: (verbId: string, grammarId: string) => boolean;
+}
+
+export function planRound(corpus: CardCorpus, facts: readonly SchedFact[], now: Date | number, settings: RoundSettings, opts: PlanOptions = {}) {
   const size = Math.min(Math.max(settings.size ?? ROUND.size, 1), 50);
   const mastery = foldMastery(facts.filter((f) => new Date(f.createdAt).getTime() <= (now instanceof Date ? now.getTime() : now)));
   if (settings.focus === "drill") {
     if (!settings.drill || !corpus.grammar.some((g) => g.id === settings.drill)) throw new RangeError(`Unknown drill ${JSON.stringify(settings.drill)}`);
-    return { specs: drillSpecs(corpus, mastery, settings.drill, size, settings.direction), plan: null };
+    return { specs: drillSpecs(corpus, mastery, settings.drill, size, settings.direction, opts.canDrill), plan: null };
   }
   const plan = schedule(corpus, facts, now, { size, focus: settings.focus === "weak" ? "weak" : "mix" });
   const partners = grammarPartners(corpus, mastery);
+  const grammarIds = new Set(corpus.grammar.map((g) => g.id));
   let alt = 0;
   const specs = plan.cards.map((card, position): CardSpec => {
-    const length = lengthFor(card, mastery);
+    const length = grammarIds.has(card.itemId) ? "sentence" : lengthFor(card, mastery);
     const isNew = card.kind === "probe" || levelOf(mastery, card.itemId) === 0;
     const direction: Direction = settings.direction === "both" ? (isNew ? "en-es" : alt++ % 2 ? "es-en" : "en-es") : settings.direction;
     const targets = [card.itemId];
-    if (length === "sentence" && card.kind !== "grammar" && partners.length) targets.push(partners[position % partners.length]);
+    if (length === "sentence" && !grammarIds.has(card.itemId) && partners.length) targets.push(partners[position % partners.length]);
     return { position, kind: card.kind, direction, length, targets, why: card.why };
   });
   return { specs, plan };
 }
 
-/** Single words while a word is new to you, then phrases, then sentences. Probes stay single words: they measure. */
+/**
+ * Single words while a word is new to you, then phrases, then sentences. Probes
+ * stay single words: they measure. (Grammar points are always sentences.)
+ */
 export function lengthFor(card: PlannedCard, mastery: MasteryState): Length {
   if (card.kind === "probe") return "word";
   if (card.kind === "grammar") return "sentence";
@@ -106,8 +115,11 @@ export function grammarPartners(corpus: SchedCorpus, mastery: MasteryState): str
  * first), so the work is the form, not the word; then verbs you're learning; then
  * the most frequent verbs you haven't met.
  */
-export function drillSpecs(corpus: CardCorpus, mastery: MasteryState, grammar: string, size: number, direction: Direction | "both"): CardSpec[] {
-  const verbs = corpus.vocab.filter((v) => v.pos === "verb").sort((a, b) => a.rank - b.rank);
+export function drillSpecs(
+  corpus: CardCorpus, mastery: MasteryState, grammar: string, size: number, direction: Direction | "both",
+  canDrill: (verbId: string, grammarId: string) => boolean = () => true,
+): CardSpec[] {
+  const verbs = corpus.vocab.filter((v) => v.pos === "verb" && canDrill(v.id, grammar)).sort((a, b) => a.rank - b.rank);
   const tier = (id: string) => {
     const l = levelOf(mastery, id);
     return l >= ACTIVE ? 0 : l > 0 ? 1 : 2;

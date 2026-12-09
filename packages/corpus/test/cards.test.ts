@@ -64,7 +64,7 @@ describe("the fake writer's templates", () => {
 
   it("writes a verb drill card from a person cue", () => {
     const c = templateCard({ direction: "en-es", length: "phrase", targets: ["es:vocab:hablar:verb", "es:gram:preterite-regular"] }, 2)!;
-    expect(c).toMatchObject({ prompt: "she · to talk · Past (preterite): regular verbs", reference: "habló" });
+    expect(c).toMatchObject({ prompt: "she · to talk", reference: "habló", hint: "Past (preterite): regular verbs" });
   });
 
   it("only ever writes valid cards: 300 words x 3 lengths x 2 directions, and every drillable tense x 40 verbs", () => {

@@ -91,7 +91,7 @@ export function templateCard(spec: SpecLike, seed = 0): WrittenCard | undefined 
   const { direction } = spec;
   const flip = (en: string, es: string) => (direction === "en-es" ? { prompt: en, reference: es } : { prompt: es, reference: en });
 
-  // Verb drill: a person cue, the verb, the tense. "she · to speak · Past (preterite)" -> "habló".
+  // Verb drill: a person cue and the verb; the round says which tense. "she · to speak" -> "habló".
   if (first.type === "vocab" && second?.type === "gram" && spec.length === "phrase") {
     const tense = TENSE_OF[second.id];
     const p = PERSONS[seed % PERSONS.length];
@@ -99,14 +99,14 @@ export function templateCard(spec: SpecLike, seed = 0): WrittenCard | undefined 
     if (form) {
       if (direction === "en-es") {
         return {
-          direction, length: "phrase", prompt: `${p.en} · ${first.en[0]} · ${second.title}`, reference: form,
+          direction, length: "phrase", prompt: `${p.en} · ${first.en[0]}`, reference: form, hint: second.title,
           items: [item(first.id, direction, form.split(" ").at(-1)!), item(second.id, direction, form)],
         };
       }
       // es-en: understanding the form. English tense endings are beyond a template,
       // so the fake checks the meaning and who it is: "habló" -> "she (speak)".
       return {
-        direction, length: "phrase", prompt: `${form} · ${second.title}`, reference: `${p.en} (${verbEn(first)})`,
+        direction, length: "phrase", prompt: form, reference: `${p.en} (${verbEn(first)})`, hint: second.title,
         items: [item(first.id, direction, glossCore(first.en[0])), item(second.id, direction, p.en)],
       };
     }
