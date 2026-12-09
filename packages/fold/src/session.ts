@@ -36,7 +36,9 @@ export type SessionEvent =
   | { type: "skipped"; seq: number }
   | { type: "graded"; seq: number; correct: boolean; explanation?: string }
   /** "Got it" on a correction card. */
-  | { type: "acknowledged"; seq: number };
+  | { type: "acknowledged"; seq: number }
+  /** More cards for this round (written while you practise): they join the end of the queue. */
+  | { type: "added"; cards: readonly { itemId: string; kind: string }[] };
 
 export const SESSION = {
   /** After "Got it", the item comes back as this many-th test card from then (corrections don't count). */
@@ -52,6 +54,15 @@ export const current = (s: SessionState): SessionCard | undefined => s.queue[s.p
 export const isOver = (s: SessionState) => s.position >= s.queue.length;
 
 export function reduce(s: SessionState, ev: SessionEvent): SessionState {
+  if (ev.type === "added") {
+    const fresh = ev.cards.map((c, i) => ({ seq: s.nextSeq + i, itemId: c.itemId, kind: c.kind, retry: false }));
+    return {
+      ...s,
+      queue: [...s.queue, ...fresh],
+      nextSeq: s.nextSeq + fresh.length,
+      status: { ...s.status, ...Object.fromEntries(fresh.map((c) => [c.seq, "upcoming" as CardStatus])) },
+    };
+  }
   const idx = s.queue.findIndex((c) => c.seq === ev.seq);
   if (idx < 0) return s;
   const card = s.queue[idx];

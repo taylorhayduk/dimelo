@@ -6,8 +6,8 @@
   <title>Practice · Dímelo</title>
   <link rel="stylesheet" href="/app.css" />
   <style>
-    /* One card at a time, English on top, your Spanish below. Grades land in the
-       answer list underneath, in whatever order they finish. */
+    /* One card at a time. Settings in one row above it; grades land in the
+       background, and a miss comes back as a correction card. */
     .wrap { max-width: 600px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 18px; }
     header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -18,6 +18,9 @@
     .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; padding: 3px; background: var(--surface); }
     .seg button { border: 0; border-radius: 99px; padding: 6px 14px; font-size: 14px; background: none; color: var(--muted); }
     .seg button[aria-pressed=true] { background: var(--brand); color: var(--brand-ink); font-weight: 600; }
+    .settings { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .settings select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; }
+    .waiting { color: var(--muted); font-size: 14px; text-align: center; padding: 24px 0; }
     .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .meter { height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
@@ -70,12 +73,25 @@
 <div class="wrap">
   <header>
     <div>
-      <div class="eyebrow">Spanish · English → Spanish</div>
+      <div class="eyebrow">Spanish</div>
       <h1>Practice</h1>
     </div>
     <nav><a href="/progress">Progress</a></nav>
   </header>
 
+  <div class="settings" role="group" aria-label="Practice settings">
+    <select id="direction" aria-label="Direction">
+      <option value="en-es">English → Spanish</option>
+      <option value="es-en">Spanish → English</option>
+      <option value="both">Both ways</option>
+    </select>
+    <select id="focus" aria-label="Focus">
+      <option value="mix">Mix</option>
+      <option value="weak">Weak spots</option>
+      <option value="drill">Verb drill</option>
+    </select>
+    <select id="drill" aria-label="Tense to drill" hidden></select>
+  </div>
   <div class="bar">
     <div class="seg" role="group" aria-label="How you answer">
       <button type="button" data-mode="typed" aria-pressed="true">Type</button>
@@ -120,6 +136,8 @@
     </div>
   </section>
 
+  <p class="waiting" id="waiting" hidden>Writing your next cards…</p>
+
   <!-- End of round -->
   <section class="panel" id="reviewPanel" hidden>
     <h2>Round done</h2>
@@ -140,40 +158,74 @@
 import { startSession, reduce, current, isOver, review } from "/js/session.js";
 
 const $ = (id) => document.getElementById(id);
-const ROUND = 20;
+const ROUND_SIZE = 20;
 const POLL_MS = 1500;
-const KIND_LABEL = { probe: "Do you know this one?", learn: "Learning", review: "Review", grammar: "Grammar" };
+const KIND_LABEL = { probe: "Do you know this one?", learn: "Learning", review: "Review", grammar: "Grammar", drill: "Verb drill" };
 
 if (!(await fetch("/api/me")).ok) location.replace("/login");
 
 // ---- state ----------------------------------------------------------------------
-let state = null;          // the session reducer's state
-let cards = new Map();     // itemId -> deck card { prompt, answer, hint, kind, why }
+let state = null;          // the session reducer's state; its itemId is the written card's id
+let cards = new Map();     // card id -> card { id, kind, reason, direction, length, prompt, answer, hint }
+let round = null;          // { id, total, done }
 let shown = null;          // { seq, at: Date, t0: ms, firstInput: ms | null, hintUsed }
 const answers = new Map(); // seq -> { said, attemptId, uploaded: Promise, status }
 const bySeq = new Map();   // attemptId -> seq
-let pollTimer = null;
+let pollTimer = null, roundTimer = null;
 let mode = localStorage.getItem("dimelo.answerMode") === "spoken" ? "spoken" : "typed";
+const settings = JSON.parse(localStorage.getItem("dimelo.practice") ?? "null") ?? { direction: "en-es", focus: "mix", drill: "" };
+let drills = [];
 
 // ---- the round ------------------------------------------------------------------
 async function newRound() {
+  clearTimeout(roundTimer);
   $("error").hidden = true;
   $("reviewPanel").hidden = true;
-  answers.clear(); bySeq.clear(); shown = null;
+  $("waiting").hidden = true;
+  answers.clear(); bySeq.clear(); shown = null; state = null;
   if (mode === "spoken" && !(await openMic())) await setMode("typed", { remember: false });
-  const r = await fetch(`/api/deck?size=${ROUND}`);
-  if (!r.ok) return fail("Couldn't load your cards. Reload to try again.");
-  const deck = await r.json();
-  if (!deck.cards.length) return fail("Nothing to practise right now. Come back later.");
-  cards = new Map(deck.cards.map((c) => [c.itemId, c]));
-  state = startSession(deck.cards);
-  show();
+  const body = { direction: settings.direction, focus: settings.focus, size: ROUND_SIZE, ...(settings.focus === "drill" ? { drill: settings.drill } : {}) };
+  const r = await fetch("/api/rounds", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) return fail((await r.json().catch(() => null))?.error ?? "Couldn't start a round. Reload to try again.");
+  const view = await r.json();
+  if (view.total === 0) {
+    return fail(settings.focus === "weak" ? "No weak spots right now: nothing you've missed is waiting. Try Mix." : "Nothing to practise right now. Come back later.");
+  }
+  round = { id: view.roundId, total: view.total, done: view.done };
+  cards = new Map();
+  state = startSession([]);
+  addCards(view.cards);
+  if (!round.done) roundTimer = setTimeout(pollRound, 1000);
+}
+
+// Cards arrive in two waves: single words at once, phrases and sentences when the
+// writer has them. New ones join the end of the queue, so the round gets harder as it goes.
+function addCards(list) {
+  const fresh = list.filter((c) => !cards.has(c.id)).sort((a, b) => a.position - b.position);
+  if (!fresh.length) return;
+  for (const c of fresh) cards.set(c.id, c);
+  const wasWaiting = isOver(state);
+  state = reduce(state, { type: "added", cards: fresh.map((c) => ({ itemId: c.id, kind: c.kind })) });
+  if (wasWaiting || !shown) show(); else renderMeter();
+}
+
+async function pollRound() {
+  const r = await fetch(`/api/rounds/${round.id}`).catch(() => null);
+  if (r?.ok) {
+    const view = await r.json();
+    if (view.roundId !== round.id) return;
+    round.done = view.done;
+    addCards(view.cards);
+  }
+  if (!round.done) roundTimer = setTimeout(pollRound, 1000);
+  else if (isOver(state)) show();
 }
 
 function fail(msg) {
   $("error").textContent = msg;
   $("error").hidden = false;
   $("cardPanel").hidden = true;
+  $("waiting").hidden = true;
 }
 
 // A grade landing can shuffle a correction in after the card on screen; that card
@@ -181,28 +233,34 @@ function fail(msg) {
 function dispatch(ev) {
   const before = current(state)?.seq;
   state = reduce(state, ev);
-  if (isOver(state)) return renderReview();
+  if (isOver(state)) return show();
   if (current(state)?.seq !== before) show(); else renderMeter();
 }
 
 // ---- the card on screen ---------------------------------------------------------
 function show() {
   renderMeter();
-  if (isOver(state)) return finish();
+  if (isOver(state)) {
+    if (round && !round.done) { $("cardPanel").hidden = true; $("waiting").hidden = false; shown = null; return; }
+    return finish();
+  }
+  $("waiting").hidden = true;
   const card = current(state);
-  if (shown?.seq === card.seq) return;
-  const deck = cards.get(card.itemId);
+  if (shown?.seq === card.seq && !$("cardPanel").hidden) return;
+  const c = cards.get(card.itemId);
   shown = { seq: card.seq, at: new Date(), t0: performance.now(), firstInput: null, hintUsed: false };
   const fix = card.correction;
+  const toSpanish = c.direction === "en-es";
 
   $("cardPanel").hidden = false;
   const tag = $("tag");
-  tag.textContent = fix ? (answers.get(fix.of)?.status === "skipped" ? "Here it is" : "Correction") : card.retry ? "Second try" : KIND_LABEL[card.kind] ?? card.kind;
+  tag.textContent = fix ? (answers.get(fix.of)?.status === "skipped" ? "Here it is" : "Correction") : card.retry ? "Second try" : KIND_LABEL[c.kind] ?? c.kind;
   tag.className = fix ? "tag fix" : card.retry ? "tag retry" : "tag";
   const en = $("en");
+  en.lang = toSpanish ? "en" : "es";
   en.classList.add("out");
-  setTimeout(() => { en.textContent = deck.prompt; en.classList.remove("out"); }, 120);
-  $("why").textContent = fix ? "" : card.retry ? "You saw the answer a moment ago. Now from memory." : whyLine(deck.why);
+  setTimeout(() => { en.textContent = c.prompt; en.classList.remove("out"); }, 120);
+  $("why").textContent = fix ? "" : card.retry ? "You saw the answer a moment ago. Now from memory." : whyLine(c);
   $("why").hidden = !!fix;
 
   $("fixBox").hidden = !fix;
@@ -213,41 +271,49 @@ function show() {
   if (fix) {
     const a = answers.get(fix.of);
     $("fixSaid").replaceChildren(...(a?.status === "skipped" ? ["You didn't know this one."] : ["You said ", Object.assign(document.createElement("s"), { textContent: a?.said || "…" })]));
-    $("fixEs").textContent = deck.answer;
+    $("fixEs").textContent = c.answer;
+    $("fixEs").lang = toSpanish ? "es" : "en";
     $("fixWhy").textContent = fix.explanation ?? "";
     $("fixWhy").hidden = !fix.explanation;
     $("gotIt").focus();
     return;
   }
-  $("hint").hidden = !deck.hint;
+  $("typed").placeholder = toSpanish ? "En español…" : "In English…";
+  $("typed").lang = toSpanish ? "es" : "en";
+  $("talkHelp").textContent = `Hold the button (or Space), say it in ${toSpanish ? "Spanish" : "English"}, let go.`;
+  $("hint").hidden = !c.hint;
   $("typed").value = "";
   if (mode === "typed") $("typed").focus();
 }
 
 // One plain line from the scheduler's reason. The full "Why this card?" view comes later.
-function whyLine(why) {
+function whyLine(c) {
+  const why = c.reason;
+  const step = c.length === "sentence" ? " Now in a sentence." : c.length === "phrase" ? " Now in a phrase." : "";
   if (!why) return "";
   switch (why.kind) {
     case "probe": return `Mapping what you know: words ranked ${why.band.from}–${why.band.to}, about ${Math.round(why.pKnown * 100)}% likely known.`;
-    case "learn": return why.attempts ? "You've missed this before. Let's get it to stick." : "A new word to learn.";
-    case "review": return `Due for review: last gap ${Math.round(why.intervalDays)} day${Math.round(why.intervalDays) === 1 ? "" : "s"}, streak ${why.streak}.`;
+    case "learn": return (why.attempts ? "You've missed this before. Let's get it to stick." : "A new word to learn.") + step;
+    case "review": return `Due for review: last gap ${Math.round(why.intervalDays)} day${Math.round(why.intervalDays) === 1 ? "" : "s"}, streak ${why.streak}.` + step;
     case "grammar": return `Next grammar point at ${why.level}.`;
+    case "drill": return `Verb drill: ${drills.find((d) => d.id === why.grammar)?.title ?? "one tense"}.`;
     default: return "";
   }
 }
 
 function renderMeter() {
   const tests = state.queue.filter((c) => !c.correction);
+  const total = Math.max(tests.length, round?.total ?? 0);
   const done = tests.filter((c) => state.status[c.seq] !== "upcoming").length;
   const grading = [...answers.values()].filter((a) => a.status === "pending").length;
-  $("count").textContent = (isOver(state) ? `${tests.length} cards` : `Card ${Math.min(done + 1, tests.length)} of ${tests.length}`) + (grading ? ` · ${grading} grading` : "");
-  $("meter").style.width = `${(done / tests.length) * 100}%`;
+  $("count").textContent = (isOver(state) && round?.done ? `${total} cards` : `Card ${Math.min(done + 1, total)} of ${total}`) + (grading ? ` · ${grading} grading` : "");
+  $("meter").style.width = `${total ? (done / total) * 100 : 0}%`;
 }
 
 // How the answer was given: filled into the attempt (latency_ms, hint_used, shown_at).
 function context() {
   const started = shown.firstInput ?? performance.now();
-  return { latencyMs: Math.round(started - shown.t0), hintUsed: shown.hintUsed, shownAt: shown.at.toISOString(), why: cards.get(current(state).itemId)?.kind };
+  return { latencyMs: Math.round(started - shown.t0), hintUsed: shown.hintUsed, shownAt: shown.at.toISOString() };
 }
 
 function markStarted() { if (shown && shown.firstInput === null) shown.firstInput = performance.now(); }
@@ -272,7 +338,7 @@ function dontKnow() {
 }
 
 // "Got it": the correction is read. Recorded on the missed attempt, then the reducer
-// brings the item back a few cards on to be tested again.
+// brings the card back a few cards on to be tested again.
 async function gotIt() {
   const card = current(state);
   if (!card?.correction) return;
@@ -285,7 +351,7 @@ async function gotIt() {
 // Uploads run in the background, a couple of retries on a network blip or 5xx.
 // Resolves to the attempt id, or null.
 async function upload(card, { clip, ...fields }) {
-  const params = { cardId: card.itemId, ...fields, why: card.retry ? "retry" : fields.why };
+  const params = { cardId: card.itemId, ...fields, ...(card.retry ? { why: "retry" } : {}) };
   const init = clip
     ? { method: "POST", headers: { "content-type": clip.type }, body: clip }
     : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(params) };
@@ -336,6 +402,7 @@ async function poll() {
 // ---- end of round ---------------------------------------------------------------
 function finish() {
   $("cardPanel").hidden = true;
+  $("waiting").hidden = true;
   stopMic();
   renderReview();
   $("reviewPanel").hidden = false;
@@ -343,7 +410,7 @@ function finish() {
 }
 
 function renderReview() {
-  if (!state || !isOver(state)) return;
+  if (!state || !isOver(state) || (round && !round.done)) return;
   const r = review(state);
   const failed = [...answers.values()].filter((a) => a.status === "failed").length;
   const stat = (n, label) => `<div><b>${n}</b>${label}</div>`;
@@ -352,10 +419,10 @@ function renderReview() {
   $("reviewPending").textContent = landing > 0
     ? `${landing} grade${landing === 1 ? " is" : "s are"} still landing. This updates as they do.`
     : failed ? `${failed} couldn't be graded. You can regrade them from Progress.` : "Every answer is graded and in your ledger.";
-  const fill = (id, items) => {
-    $(id).hidden = items.length === 0;
-    $(id).querySelector("ul").replaceChildren(...items.map((itemId) => {
-      const c = cards.get(itemId);
+  const fill = (id, ids) => {
+    $(id).hidden = ids.length === 0;
+    $(id).querySelector("ul").replaceChildren(...ids.map((cardId) => {
+      const c = cards.get(cardId);
       const li = document.createElement("li");
       li.append(`${c.prompt} `, Object.assign(document.createElement("span"), { textContent: `→ ${c.answer}` }));
       return li;
@@ -366,6 +433,30 @@ function renderReview() {
   fill("gKnown", r.foundKnown);
   fill("gUnknown", r.foundUnknown.filter((id) => !r.stillWrong.includes(id)));
   renderMeter();
+}
+
+// ---- settings -------------------------------------------------------------------
+async function loadDrills() {
+  const r = await fetch("/api/drills").catch(() => null);
+  drills = r?.ok ? await r.json() : [];
+  $("drill").replaceChildren(...drills.map((d) => Object.assign(document.createElement("option"), {
+    value: d.id, textContent: `${d.title} · ${d.level}${d.unlocked ? "" : " (not unlocked yet)"}`,
+  })));
+  if (!drills.some((d) => d.id === settings.drill)) settings.drill = (drills.find((d) => d.unlocked) ?? drills[0])?.id ?? "";
+}
+
+function renderSettings() {
+  $("direction").value = settings.direction;
+  $("focus").value = settings.focus;
+  $("drill").value = settings.drill;
+  $("drill").hidden = settings.focus !== "drill";
+}
+
+function changeSetting(key, value) {
+  settings[key] = value;
+  localStorage.setItem("dimelo.practice", JSON.stringify(settings));
+  renderSettings();
+  newRound();
 }
 
 // ---- Type / Speak ---------------------------------------------------------------
@@ -407,7 +498,7 @@ function stopMic() {
 }
 
 function startTalk() {
-  if (!stream || recorder || isOver(state) || current(state).correction) return;
+  if (!stream || recorder || !state || isOver(state) || current(state).correction) return;
   markStarted();
   const chunks = [];
   const r = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -430,7 +521,6 @@ async function endTalk() {
   r.stop();
   const clip = await r.done;
   if (short || !clip.size) { $("talkHelp").textContent = "Keep holding while you speak, then let go."; return; }
-  $("talkHelp").textContent = "Hold the button (or Space), say it in Spanish, let go.";
   answer("", { clip });
 }
 
@@ -446,10 +536,10 @@ $("typedForm").onsubmit = (e) => {
 $("dunno").onclick = () => { markStarted(); dontKnow(); };
 $("hint").onclick = () => {
   if (!state || isOver(state)) return;
-  const deck = cards.get(current(state).itemId);
+  const c = cards.get(current(state).itemId);
   shown.hintUsed = true;
   $("hintText").innerHTML = "";
-  $("hintText").append("Hint: ", Object.assign(document.createElement("b"), { textContent: deck.hint }));
+  $("hintText").append("Hint: ", Object.assign(document.createElement("b"), { textContent: c.hint }));
   $("hintText").hidden = false;
   $("hint").hidden = true;
   if (mode === "typed") $("typed").focus();
@@ -467,7 +557,12 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => { if (mode === "spoken" && e.code === "Space") { e.preventDefault(); endTalk(); } });
 $("again").onclick = newRound;
 $("gotIt").onclick = gotIt;
+$("direction").onchange = (e) => changeSetting("direction", e.target.value);
+$("focus").onchange = (e) => changeSetting("focus", e.target.value);
+$("drill").onchange = (e) => changeSetting("drill", e.target.value);
 
+await loadDrills();
+renderSettings();
 await setMode(mode, { remember: false });
 await newRound();
 </script>

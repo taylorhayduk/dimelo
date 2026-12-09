@@ -100,3 +100,15 @@ describe("retest spacing", () => {
     expect(items(s).slice(s.position)).toEqual(["fix:b", "d", "e", "retry:a", "f"]);
   });
 });
+
+describe("cards written while you practise", () => {
+  it("join the end of the queue, and reopen a session that had run out", () => {
+    let s = startSession(deck.slice(0, 2));
+    s = answer(answer(s));
+    expect(isOver(s)).toBe(true);
+    s = reduce(s, { type: "added", cards: [{ itemId: "x", kind: "review" }, { itemId: "y", kind: "learn" }] });
+    expect(isOver(s)).toBe(false);
+    expect(current(s)).toMatchObject({ itemId: "x", seq: 2, retry: false });
+    expect(s.status[3]).toBe("upcoming");
+  });
+});
