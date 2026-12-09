@@ -123,7 +123,7 @@ describe("signed-in routes", () => {
     const mine = await request(app).get("/api/facts").set("x-test-user", userId).expect(200);
     expect(mine.body.every((f: { userId: string }) => f.userId === userId)).toBe(true);
 
-    await request(app).post("/api/ledger/reset").set("x-test-user", userId).expect(200, { deleted: mine.body.length, attempts: 0 });
+    await request(app).post("/api/ledger/reset").set("x-test-user", userId).expect(200, { deleted: mine.body.length, attempts: 0, rounds: 0 });
     await request(app).get("/api/facts").set("x-test-user", userId).expect(200, []);
     const theirs = await request(app).get("/api/facts").set("x-test-user", other).expect(200);
     expect(theirs.body).toHaveLength(1);

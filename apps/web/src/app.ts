@@ -4,14 +4,14 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import {
-  countAttempts, createAttempt, markCorrectionSeen, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
-  resetFacts, type Attempt, type AttemptCard, type FactInput,
+  countAttempts, createAttempt, createRound, getCard, getRound, insertCards, listCards, markCorrectionSeen, resetRounds, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
+  resetFacts, type Attempt, type AttemptCard, type FactInput, type StoredCard,
 } from "@dimelo/db";
 import {
-  cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
-  placementPlan, validateFact, type Level,
+  cardPrompt, cardRecord, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
+  placementPlan, validateFact, wordCard, type Level,
 } from "@dimelo/corpus";
-import { schedule } from "@dimelo/fold";
+import { ACTIVE, foldMastery, levelOf, planRound, schedule, type CardSpec, type RoundSettings } from "@dimelo/fold";
 import { corpusMap, demoFacts, progressFor } from "./progress.js";
 import { placementLevel, type LevelTally } from "./placement.js";
 import { startGrading } from "./grading.js";
@@ -32,6 +32,8 @@ export type AppDeps = {
   authHandler?: RequestHandler;
   startTask: typeof StartTask;
   startFlow: typeof StartFlow;
+  /** How long a round waits for its written cards before word cards fill in. Default ROUND_WAIT_MS. */
+  roundWaitMs?: number;
 };
 
 /** Longest audio clip accepted for one answer. A spoken sentence is a few seconds of Opus: tens of KB. */
@@ -39,7 +41,7 @@ const MAX_CLIP = "5mb";
 
 type Authed = Request & { user: SessionUser };
 
-export function createApp({ pool, getUser, authHandler, startTask, startFlow }: AppDeps) {
+export function createApp({ pool, getUser, authHandler, startTask, startFlow, roundWaitMs = ROUND_WAIT_MS }: AppDeps) {
   const app = express();
 
   // Better Auth must be mounted before express.json(): it reads the raw body itself.
@@ -155,11 +157,82 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
     res.json({ ...plan, cards: plan.cards.map((c) => ({ ...c, ...cardPrompt(c.itemId)! })) });
   });
 
-  // "Reset my ledger": facts and the attempts inbox, so / offers the placement again.
+  // "Reset my ledger": facts, the attempts inbox and practice rounds, so / offers the placement again.
   app.post("/api/ledger/reset", requireUser, async (req, res) => {
     const userId = (req as Authed).user.id;
-    res.json({ deleted: await resetFacts(pool, userId), attempts: await resetAttempts(pool, userId) });
+    res.json({ deleted: await resetFacts(pool, userId), attempts: await resetAttempts(pool, userId), rounds: await resetRounds(pool, userId) });
   });
+
+  // ---- Practice rounds: one card writer for every kind of practice ----------------
+
+  // Start a round. Settings: direction (en-es | es-en | both), focus (mix | weak |
+  // drill, with drill = a grammar id), size. planRound turns them into card specs;
+  // single-word cards are written here and returned at once, and the phrase and
+  // sentence cards are written by the generateCards task, which the page polls
+  // for. The learner starts on the first card straight away.
+  app.post("/api/rounds", requireUser, async (req, res) => {
+    const userId = (req as Authed).user.id;
+    const settings = roundSettings(req.body ?? {});
+    if (typeof settings === "string") return void res.status(400).json({ error: settings });
+    const [facts, tallies] = await Promise.all([listFacts(pool, userId), placementTallies(pool, userId)]);
+    let specs: CardSpec[];
+    try {
+      specs = planRound(corpora[DEFAULT_CORPUS], facts, new Date(), settings).specs;
+    } catch (err) {
+      if (err instanceof RangeError) return void res.status(400).json({ error: err.message });
+      throw err;
+    }
+    const learnerLevel = placementLevel(tallies as LevelTally[]).level;
+    const round = await createRound(pool, { userId, settings: { ...settings, learnerLevel }, specs });
+    const words = specs.flatMap((s) => {
+      const card = s.length === "word" ? wordCard(s.targets[0], s.direction) : undefined;
+      return card ? [{ position: s.position, card: cardRecord(card, s, "word@1") }] : [];
+    });
+    await insertCards(pool, round, words);
+    if (words.length < specs.length) {
+      try {
+        await startTask("generateCards", [{ roundId: round.id }]);
+      } catch (err) {
+        // Nothing will write them: plain word cards now, so the round still works.
+        console.warn(`generateCards didn't start: ${(err as Error).message}`);
+        await writeFallbacks(round.id, userId, specs);
+      }
+    }
+    res.status(201).json(await roundView(round.id, specs.length));
+  });
+
+  // The round's cards so far. The page polls this while phrase and sentence cards
+  // are being written. If the writer hasn't finished after ROUND_WAIT_MS, the
+  // missing positions get plain word cards, so a round never waits forever.
+  app.get("/api/rounds/:id", requireUser, async (req, res) => {
+    const userId = (req as Authed).user.id;
+    const round = await getRound(pool, String(req.params.id).slice(0, 64), userId).catch(() => undefined);
+    if (!round) return void res.status(404).json({ error: "No such round." });
+    if (Date.now() - round.createdAt.getTime() >= roundWaitMs) await writeFallbacks(round.id, userId, round.specs as unknown as CardSpec[]);
+    res.json(await roundView(round.id, round.specs.length));
+  });
+
+  // What a verb drill can drill: grammar points about a verb form (a tense or a
+  // mood), with whether you've unlocked each one (its prerequisites known).
+  app.get("/api/drills", requireUser, async (req, res) => {
+    const mastery = foldMastery(await listFacts(pool, (req as Authed).user.id));
+    const known = (id: string) => levelOf(mastery, id) >= ACTIVE;
+    res.json(drillable.map((g) => ({ id: g.id, title: g.title, level: g.level, unlocked: g.prerequisites.every(known) })));
+  });
+
+  async function writeFallbacks(roundId: string, userId: string, specs: CardSpec[]) {
+    const have = new Set((await listCards(pool, roundId)).map((c) => c.position));
+    const cards = specs.filter((s) => !have.has(s.position)).flatMap((s) => {
+      const card = wordCard(s.targets[0], s.direction);
+      return card ? [{ position: s.position, card: cardRecord(card, s, "fallback@1") }] : [];
+    });
+    await insertCards(pool, { id: roundId, userId }, cards);
+  }
+
+  async function roundView(roundId: string, total: number) {
+    const cards = await listCards(pool, roundId);
+    return { roundId, total, done: cards.length >= total, cards: cards.map(cardView) };
+  }
 
   // ---- Placement and answers ---------------------------------------------------
 
@@ -186,12 +259,12 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow }: 
     const spoken = Buffer.isBuffer(req.body);
     const fields: Record<string, unknown> = spoken ? (req.query as Record<string, unknown>) : (req.body ?? {});
     const cardId = String(fields.cardId ?? "");
-    const found = cardFor(cardId);
+    const found = await cardFor(pool, userId, cardId);
     if (!found) return void res.status(400).json({ error: `Unknown cardId ${JSON.stringify(cardId)}` });
     const context = answerContext(fields);
     if (typeof context === "string") return void res.status(400).json({ error: context });
     const { why, ...how } = context;
-    const corpusVersion = corpora[corpusOf(cardId)]?.manifest.version ?? null;
+    const corpusVersion = corpora[corpusOf(found.card.items[0]?.itemId ?? cardId)]?.manifest.version ?? null;
     const base = { userId, ...found, card: why ? { ...found.card, why } : found.card, ...how, corpusVersion };
 
     let attempt: Attempt;
@@ -293,11 +366,43 @@ function answerContext(f: Record<string, unknown>) {
   return { outcome: outcome as "answered" | "dont_know", latencyMs, hintUsed, shownAt, why };
 }
 
+/** How long a round waits for its written cards before plain word cards fill the gaps. */
+export const ROUND_WAIT_MS = 30_000;
+
+/** Grammar points a verb drill can drill: about a verb's form, in tense, aspect or mood. */
+const drillable = corpora[DEFAULT_CORPUS].grammar.filter((g) =>
+  g.skills.includes("form") && g.errorTags.some((t) => ["tense", "aspect", "mood"].includes(t.split(":")[1])));
+
+function roundSettings(b: Record<string, unknown>): RoundSettings | string {
+  const direction = b.direction ?? "en-es";
+  if (direction !== "en-es" && direction !== "es-en" && direction !== "both") return 'direction must be "en-es", "es-en" or "both".';
+  const focus = b.focus ?? "mix";
+  if (focus !== "mix" && focus !== "weak" && focus !== "drill") return 'focus must be "mix", "weak" or "drill".';
+  if (focus === "drill" && !drillable.some((g) => g.id === b.drill)) return "A drill needs drill: one of the ids from GET /api/drills.";
+  const size = Math.min(Math.max(Number(b.size ?? 20) || 20, 1), 50);
+  return { direction, focus, size, ...(focus === "drill" ? { drill: String(b.drill) } : {}) };
+}
+
+/** A written card as the page sees it. The answer is included: it's shown after a miss. */
+function cardView(c: StoredCard) {
+  const k = c.card as AttemptCard & { reason?: unknown };
+  return {
+    id: c.id, position: c.position, kind: k.why, reason: k.reason ?? null, direction: k.direction ?? "en-es", length: k.length ?? "word",
+    prompt: k.prompt, answer: k.reference ?? "", hint: k.hint ?? null, writer: k.writer ?? null, targets: k.items.map((i) => i.itemId),
+  };
+}
+
 /**
- * What an answer to `cardId` is graded against. Placement sentences carry their own
- * checks; a corpus item (a practice card) is checked for its answer text.
+ * What an answer to `cardId` is graded against: a written card (by its id, only
+ * the owner's), a placement sentence, or a corpus item id (the older deck cards).
  */
-function cardFor(cardId: string): { kind: "placement" | "practice"; cardId: string; card: AttemptCard } | undefined {
+async function cardFor(pool: pg.Pool, userId: string, cardId: string): Promise<{ kind: "placement" | "practice"; cardId: string; card: AttemptCard } | undefined> {
+  const written = await getCard(pool, cardId, userId);
+  if (written) return { kind: "practice", cardId, card: written.card };
+  return corpusCard(cardId);
+}
+
+function corpusCard(cardId: string): { kind: "placement" | "practice"; cardId: string; card: AttemptCard } | undefined {
   const sentence = getPlacementSentence(cardId);
   if (sentence) {
     return { kind: "placement", cardId, card: { prompt: sentence.en, reference: sentence.es, level: sentence.level, why: "placement", items: sentence.items } };

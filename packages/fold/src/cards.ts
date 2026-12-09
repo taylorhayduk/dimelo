@@ -42,7 +42,7 @@ export interface RoundSettings {
 
 /** What card planning needs to know about the corpus, beyond the scheduler's view. */
 export interface CardCorpus extends SchedCorpus {
-  vocab: (SchedCorpus["vocab"][number] & { pos?: string })[];
+  vocab: readonly (SchedCorpus["vocab"][number] & { pos?: string })[];
 }
 
 export const ROUND = {
