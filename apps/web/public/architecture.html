@@ -119,9 +119,9 @@ flowchart LR
         <thead><tr><th>Service</th><th>Render type</th><th>Code</th><th>Job</th><th>Status</th></tr></thead>
         <tbody>
           <tr><td>dimelo-web</td><td>Web Service (Node 22)</td><td><code>apps/web</code></td><td>Serves pages and the JSON API, runs Better Auth, computes decks and progress in-process, hands writes to workflow runs.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
-          <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code>, and the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
+          <tr><td>dimelo-workflows</td><td>Workflow (<code>type: workflow</code>)</td><td><code>apps/workflows</code></td><td>Tasks <code>dbPing</code>, <code>recordFacts</code>, <code>generateCards</code> (writes a practice round's cards), and the <code>gradeAnswer</code> flow.</td><td><span class="pill built">built</span> <span class="pill planned">not in Blueprint yet</span></td></tr>
           <tr><td>Postgres</td><td>Render Postgres</td><td><code>packages/db/migrations</code></td><td>Better Auth's four tables, the <code>facts</code> ledger, <code>attempts</code> and <code>attempt_events</code>, all append-only, plus <code>ai_usage</code> (what each paid model call cost, for the daily budget). Nothing else.</td><td><span class="pill built">schema built</span></td></tr>
-          <tr><td>nightly cron</td><td>Cron Job</td><td>(not written)</td><td>Workflows has no scheduler, so a cron starts <code>generateCards</code> each night.</td><td><span class="pill planned">planned</span></td></tr>
+          <tr><td>nightly cron</td><td>Cron Job</td><td>(not written)</td><td>Workflows has no scheduler, so a cron could pre-write tomorrow's first round with <code>generateCards</code>.</td><td><span class="pill planned">planned</span></td></tr>
           <tr><td>dimelo-docs</td><td>Static Site</td><td><code>apps/site</code>, <code>docs/</code></td><td>"How I built and deployed this" tutorial, build log, friction log.</td><td><span class="pill built">in Blueprint</span></td></tr>
         </tbody>
       </table>
@@ -131,7 +131,32 @@ flowchart LR
     <section id="flows">
       <h2>2. How data moves</h2>
 
-      <h3>Practice: get a deck, answer, record the fact</h3>
+      <h3>Practice rounds: one card writer for every kind of practice <span class="pill built">built</span></h3>
+      <p class="muted">The practice page's settings (direction en-es | es-en | both; focus mix | weak | drill + tense) become card specs: the items to test, the direction, and a length that grows with mastery (word → phrase → sentence; probes stay single words, grammar points are sentences). Single-word cards are written in the request; phrases and sentences by the <code>generateCards</code> task, a few specs per model call, each card checked by <code>validateCard</code> (every target tested, real items, every expected form in the answer) or replaced by a word card. Spanish → English answers are facts with skill <code>recognize</code>, kept out of mastery, spacing and the estimates.</p>
+      <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  participant B as Browser (practice.html)
+  participant W as dimelo-web
+  participant F as @dimelo/fold
+  participant T as generateCards task
+  participant P as Postgres
+
+  B->>W: POST /api/rounds {direction, focus, drill?, size}
+  W->>P: listFacts, placementTallies
+  W->>F: planRound(corpus, facts, now, settings) → CardSpec[]
+  W->>P: INSERT rounds (settings, specs); INSERT cards (word cards, writer word@1)
+  W->>T: startTask("generateCards", [{roundId}])
+  W-->>B: 201 {roundId, total, done, cards}
+  Note over B: starts on the word cards at once
+  T->>P: getRound, listCards (skip written positions)
+  T->>T: writer.write(specs) — fake templates or the grader's model, 6 specs per call
+  T->>P: INSERT cards (validated; else fallback word card) ON CONFLICT DO NOTHING
+  B->>W: GET /api/rounds/:id (every 1 s until done; word cards fill gaps after 30 s)
+  W-->>B: {cards} → session reducer "added": new cards join the queue
+  B->>W: POST /api/attempts {cardId: card uuid, …} → gradeAnswer (card snapshot from cards)
+      </pre></div>
+
+      <h3>Practice (older path): get a deck, answer, record the fact</h3>
       <p class="muted">The learner never waits on grading. The deck comes from the fold in-process; each answer returns <code>202</code> straight away and the write happens in a workflow run.</p>
       <div class="diagram"><pre class="mermaid">
 sequenceDiagram
@@ -208,7 +233,7 @@ flowchart LR
     <!-- 3 ─────────────────────────────────────────────── -->
     <section id="database">
       <h2>3. Database &amp; schema</h2>
-      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code>, <code>004_append_only_attempts.sql</code> and <code>005_ai_usage.sql</code> (one row per paid model call, so the workflow stops at <code>AI_DAILY_BUDGET_USD</code>; not part of the ledger, safe to delete). <code>006_retryable_failures.sql</code> makes a failed run non-final: the saved answer can be graded again (<code>POST /api/attempts/regrade</code>, <code>npm run regrade</code>), and only <code>graded</code> is once per attempt. <code>007_correction_seen.sql</code> adds the <code>correction_seen</code> event ("Got it" on a correction card, once per attempt). Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: graded if there is a graded event, else the latest of failed and run_started (a new run after a failure is pending again). Design: <code>docs/ledger-ai-ready.md</code>.</p>
+      <p class="muted">Plain SQL migrations in <code>packages/db/migrations</code>, run by <code>migrate(url)</code>. Better Auth owns <code>001_auth.sql</code>; we own <code>002_facts.sql</code>, <code>003_attempts.sql</code>, <code>004_append_only_attempts.sql</code> and <code>005_ai_usage.sql</code> (one row per paid model call, so the workflow stops at <code>AI_DAILY_BUDGET_USD</code>; not part of the ledger, safe to delete). <code>006_retryable_failures.sql</code> makes a failed run non-final: the saved answer can be graded again (<code>POST /api/attempts/regrade</code>, <code>npm run regrade</code>), and only <code>graded</code> is once per attempt. <code>007_correction_seen.sql</code> adds the <code>correction_seen</code> event ("Got it" on a correction card, once per attempt). <code>008_rounds_cards.sql</code> adds practice <code>rounds</code> (settings + card specs) and their written <code>cards</code> (one per position): generated cards that point at corpus ids, not the corpus itself. Every table of ours is append-only: an <code>attempts</code> row is the answer as given, and what happens to it afterwards (run started, transcribed, graded, failed) is a row in <code>attempt_events</code>. Status is derived: graded if there is a graded event, else the latest of failed and run_started (a new run after a failure is pending again). Design: <code>docs/ledger-ai-ready.md</code>.</p>
       <div class="diagram"><pre class="mermaid">
 erDiagram
   direction LR
@@ -280,13 +305,28 @@ erDiagram
   ai_usage {
     bigint id PK
     uuid attempt_id "no FK"
-    text purpose "transcribe | grade | listen"
+    text purpose "transcribe | grade | listen | write"
     text provider "gemini | openai | groq | anthropic"
     text model
     int input_tokens
     int output_tokens
     real audio_seconds
     numeric cost_usd "summed per UTC day"
+    timestamptz created_at
+  }
+  rounds {
+    uuid id PK
+    text user_id FK
+    jsonb settings "direction, focus, drill, size, learnerLevel"
+    jsonb specs "CardSpec[]: targets, direction, length, kind, why"
+    timestamptz created_at
+  }
+  cards {
+    uuid id PK "an attempt's card_id"
+    uuid round_id FK
+    text user_id FK
+    int position "unique per round"
+    jsonb card "prompt, reference, direction, length, items, writer, why"
     timestamptz created_at
   }
   facts {
@@ -371,7 +411,10 @@ type SessionUser = { id: string; email?: string; name?: string };</code></pre>
           <tr><td><span class="method GET">GET</span> <code>/api/vocab</code></td><td><code>?level=A1..C1&amp;limit=1..500&amp;offset</code></td><td><code>{ corpus, version, total, limit, offset, items: VocabItem[] }</code></td><td>Pages the corpus (8,000 words) from memory.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/corpus/map</code></td><td>–</td><td><code>CorpusMap</code></td><td>Static half of the progress page. <code>Cache-Control: max-age=3600</code>.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/progress</code> <span class="pill auth">auth</span></td><td><code>?demo</code> skips auth</td><td><code>{ demo: boolean; corpus; version } &amp; ProgressView</code></td><td>Folds the user's facts into levels and estimates: <code>vocab.estimate</code> (latent model: known, 90% range, slip, guess, curve fit, <code>levelHint</code>: the placement level used as the curve's prior, from <code>placementTallies</code>), <code>vocab.posterior</code> (P(known) digit per rank), <code>vocab.curve</code> (with 90% band), <code>vocab.observed</code> (tested, known, missed per rank bin). <code>?demo</code> folds a seeded simulated learner, nothing stored.</td></tr>
-          <tr><td><span class="method GET">GET</span> <code>/api/deck</code> <span class="pill auth">auth</span></td><td><code>?size=1..50&amp;exclude=id,id</code></td><td><code>Plan &amp; { cards: (PlannedCard &amp; CardPrompt)[] }</code></td><td>Next deck from <code>schedule()</code>, in-process. Never stored.</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/deck</code> <span class="pill auth">auth</span></td><td><code>?size=1..50&amp;exclude=id,id</code></td><td><code>Plan &amp; { cards: (PlannedCard &amp; CardPrompt)[] }</code></td><td>Next deck from <code>schedule()</code>, in-process. Never stored. (The practice page now uses rounds.)</td></tr>
+          <tr><td><span class="method POST">POST</span> <code>/api/rounds</code> <span class="pill auth">auth</span></td><td><code>{ direction?: "en-es"|"es-en"|"both", focus?: "mix"|"weak"|"drill", drill?, size? }</code></td><td><code>201 { roundId, total, done, cards: CardView[] }</code> · <code>400</code></td><td><code>planRound</code> → specs; word cards written now, <code>generateCards</code> started for the rest (word cards instead if it can't start).</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/rounds/:id</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ roundId, total, done, cards }</code> · <code>404</code></td><td>Cards so far; after 30 s missing positions get word cards (<code>fallback@1</code>).</td></tr>
+          <tr><td><span class="method GET">GET</span> <code>/api/drills</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ id, title, level, unlocked }[]</code></td><td>Tense and mood points a verb drill can take. With <code>AI_PROVIDER=fake</code>, only those the template conjugator knows.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td><code>RecordFactBody</code></td><td><code>202 { taskRunId, attemptId }</code> · <code>400 { error }</code></td><td>Validates, then starts <code>recordFacts</code>. Doesn't write the ledger itself.</td></tr>
           <tr><td><span class="method GET">GET</span> <code>/api/facts</code> <span class="pill auth">auth</span></td><td>–</td><td><code>Fact[]</code></td><td>The user's raw ledger, in fold order.</td></tr>
           <tr><td><span class="method POST">POST</span> <code>/api/ledger/reset</code> <span class="pill auth">auth</span></td><td>–</td><td><code>{ deleted: number; attempts: number }</code></td><td>"Reset my ledger": facts and attempts, so <code>/</code> offers the placement again.</td></tr>
@@ -410,7 +453,7 @@ type CorpusMap = {
         <tbody>
           <tr><td><code>dbPing</code> <span class="pill built">built</span></td><td><code>(ctx)</code></td><td>timeout 30s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, dbHost, now, facts, corpora }</code> — proves runs reach Postgres and which host they used.</td></tr>
           <tr><td><code>recordFacts</code> <span class="pill built">built</span></td><td><code>(ctx, facts: FactInput[])</code></td><td>timeout 30s · retry 3, 500ms ×2</td><td><code>{ taskRunId } &amp; RecordResult</code><br/><code>{ recorded: true; factIds } | { recorded: false; reason }</code> — bad input is returned, not thrown, so it isn't retried.</td></tr>
-          <tr><td><code>generateCards</code> <span class="pill built">built</span></td><td><code>(ctx, { userId, at?, size? }: GenerateCardsArgs)</code></td><td>timeout 60s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, at, facts, cards, mix, recurringTags, bands }</code> — same deck as <code>/api/deck</code>; passing <code>at</code> makes it replayable.</td></tr>
+          <tr><td><code>generateCards</code> <span class="pill built">built</span></td><td><code>(ctx, { roundId }: GenerateCardsArgs)</code></td><td>timeout 120s · retry 2, 1000ms ×2</td><td><code>{ taskRunId, roundId, written, fallback, writer }</code> — writes a round's missing cards; replays write nothing.</td></tr>
           <tr><td><code>gradeAnswer</code> <span class="pill built">built</span> (flow)</td><td><code>(ctx: FlowContext, attemptId: string)</code></td><td>timeout 120s · steps <code>transcribe</code>, <code>grade</code> (retry 3, 1000ms ×2), <code>record</code> (retry 3, 500ms ×2); <code>markFailed</code> on a <code>StepError</code></td><td><code>{ flowRunId, attemptId, correct, feedback } &amp; RecordResult</code> or <code>{ failed: true, error }</code>. Finished steps aren't re-run on replay, and <code>record</code> writes facts at most once per attempt. Provider: <code>AI_PROVIDER=fake</code> (default).</td></tr>
           <tr><td><code>gradeAnswerLocal</code> <span class="pill built">built</span></td><td><code>(ctx, attemptId: string)</code></td><td>timeout 120s · same steps run inline, same retries</td><td>Local twin of <code>gradeAnswer</code>: <code>render workflows dev</code> runs tasks but not flows yet, so with <code>RENDER_USE_LOCAL_DEV=true</code> the web's <code>startFlow</code> starts this task instead.</td></tr>
         </tbody>
@@ -450,6 +493,9 @@ DEFAULT_CORPUS = "es"
 getItem(id): Item | undefined
 validateFact({ itemId, skill, errorTags }): string | null
 cardPrompt(itemId): CardPrompt | undefined
+wordCard(itemId, direction): WrittenCard      // instant, either direction
+templateCard(spec): WrittenCard               // the keyless writer
+validateCard(spec, card): string | null       // every written card
 corpusOf("es:vocab:casa:noun") === "es"</code></pre>
           <p class="muted">Ids: <code>&lt;lang&gt;:vocab:&lt;lemma&gt;:&lt;pos&gt;</code>, <code>&lt;lang&gt;:gram:&lt;slug&gt;</code>. Generator: <code>npm run corpus:generate</code>, pinned SHA-256 sources.</p>
         </div>
@@ -461,7 +507,8 @@ corpusOf("es:vocab:casa:noun") === "es"</code></pre>
             <li><code>spacing.ts</code>: per-item SM-2 style schedule (due, ease, streak, lapses).</li>
             <li><code>estimate.ts</code>: known-word estimate. Default <code>latentEstimate</code>: slip/guess model over every answer, logistic curve over log rank, fit by EM. <code>scripts/compare-estimators.ts</code> compares it with the band, isotonic and anchored methods.</li>
             <li><code>grammar.ts</code>, <code>progress.ts</code>: levels for the progress page.</li>
-            <li><code>schedule.ts</code>: the deck: review / learn / probe / grammar, each card with a <code>why</code>.</li>
+            <li><code>schedule.ts</code>: the deck: review / learn / probe / grammar, each card with a <code>why</code>; <code>focus: "weak"</code> keeps only misses and lapsed reviews.</li>
+            <li><code>cards.ts</code>: <code>planRound</code>: settings → card specs (targets, direction, length by mastery), verb drills.</li>
             <li><code>session.ts</code>: the practice session reducer (pending → graded; a miss shuffles in a correction card, "Got it" re-queues one retest). The practice page imports this same file in the browser, types stripped by <code>GET /js/session.js</code>.</li>
             <li><code>simulate.ts</code>: seeded learner for demos and tests.</li>
           </ul>
