@@ -42,14 +42,14 @@ export const recordFacts = task(
 );
 
 /**
- * Plan a deck from the fold. The nightly cron starts this so tomorrow's first
- * session is ready (and, later, so a model can write richer prompts offline).
- * Takes a user id, never the ledger itself.
+ * Write a practice round's phrase and sentence cards. Started by the web service
+ * with the round id only (the specs are in Postgres). A failed model call falls
+ * back to word cards inside the run, so retries are for the database.
  */
 export const generateCards = task(
-  { name: "generateCards", timeoutSeconds: 60, retry: { maxRetries: 2, waitDurationMs: 1000, backoffScaling: 2 } },
+  { name: "generateCards", timeoutSeconds: 120, retry: { maxRetries: 2, waitDurationMs: 1000, backoffScaling: 2 } },
   async function generateCards(ctx: TaskContext, args: handlers.GenerateCardsArgs) {
-    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.generateCards(db(), args)) };
+    return { taskRunId: ctx.metadata.taskRunId, ...(await handlers.generateCards(db(), ai(), args)) };
   },
 );
 

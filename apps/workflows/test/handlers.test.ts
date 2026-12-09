@@ -1,7 +1,9 @@
 // Task bodies as plain functions, against a throwaway database. No SDK involved.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type pg from "pg";
-import { createPool, listFacts } from "@dimelo/db";
+import { createPool, createRound, insertCards, listCards, listFacts } from "@dimelo/db";
+import { cardRecord, wordCard } from "@dimelo/corpus";
+import { fakeProviders } from "../src/providers/index.js";
 import { anyVocabItemId, createTestDatabase, factInput, insertUser, type TestDatabase } from "@dimelo/testkit";
 import { dbPing, generateCards, recordFacts } from "../src/handlers.js";
 
@@ -57,16 +59,32 @@ describe("handlers", () => {
     expect(await recordFacts(pool, [])).toEqual({ recorded: false, reason: "No facts to record." });
   });
 
-  it("generateCards plans a deck from the user's facts, the same every time", async () => {
+  it("generateCards writes every phrase and sentence card in a round once, falling back to word cards", async () => {
     const userId = await insertUser(pool);
-    const itemId = await anyVocabItemId();
-    await recordFacts(pool, [factInput({ userId, itemId, correct: false })]);
-    const at = new Date(Date.now() + 60_000).toISOString();
-    const deck = await generateCards(pool, { userId, at, size: 10 });
-    expect(deck.facts).toBe(1);
-    expect(deck.cards).toHaveLength(10);
-    expect(deck.cards.find((c) => c.itemId === itemId)).toMatchObject({ kind: "learn", why: { kind: "learn" } });
-    for (const c of deck.cards) expect(c.prompt).toBeTruthy();
-    expect(await generateCards(pool, { userId, at, size: 10 })).toEqual(deck);
+    const specs = [
+      { position: 0, kind: "probe", direction: "en-es", length: "word", targets: ["es:vocab:casa:noun"], why: { kind: "probe" } },
+      { position: 1, kind: "review", direction: "en-es", length: "phrase", targets: ["es:vocab:casa:noun"], why: { kind: "review" } },
+      { position: 2, kind: "drill", direction: "en-es", length: "phrase", targets: ["es:vocab:hablar:verb", "es:gram:imperfect"], why: { kind: "drill" } },
+      { position: 3, kind: "learn", direction: "es-en", length: "phrase", targets: ["es:vocab:ya:adverb"], why: { kind: "learn" } },
+    ];
+    const round = await createRound(pool, { userId, settings: { direction: "en-es", focus: "mix" }, specs });
+    // The web service wrote the single-word card already.
+    await insertCards(pool, round, [{ position: 0, card: cardRecord(wordCard("es:vocab:casa:noun", "en-es")!, specs[0], "word@1") }]);
+
+    const res = await generateCards(pool, fakeProviders(), { roundId: round.id });
+    expect(res).toEqual({ roundId: round.id, written: 3, fallback: 0, writer: "fake@1" });
+    const cards = await listCards(pool, round.id);
+    expect(cards.map((c) => [c.position, c.card.writer])).toEqual([[0, "word@1"], [1, "fake@1"], [2, "fake@1"], [3, "fake@1"]]);
+    expect(cards[1].card).toMatchObject({ prompt: "the house", reference: "la casa", why: "review", length: "phrase" });
+    expect(cards[3].card).toMatchObject({ direction: "es-en", items: [{ skill: "recognize" }] });
+
+    expect(await generateCards(pool, fakeProviders(), { roundId: round.id })).toMatchObject({ written: 0, fallback: 0 });
+    expect(await listCards(pool, round.id)).toHaveLength(4);
+
+    // A writer that can't write anything (a model reply that fails validation): word cards instead.
+    const other = await createRound(pool, { userId, settings: {}, specs: specs.slice(1, 2) });
+    const broken = { ...fakeProviders(), writer: { name: "broken", write: async (s: unknown[]) => s.map(() => null) } };
+    expect(await generateCards(pool, broken, { roundId: other.id })).toMatchObject({ written: 0, fallback: 1 });
+    expect((await listCards(pool, other.id))[0].card).toMatchObject({ writer: "fallback@1", prompt: "house", length: "word" });
   });
 });

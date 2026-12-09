@@ -124,3 +124,4 @@ export async function resetFacts(db: pg.Pool, userId: string): Promise<number> {
 export { migrate } from "./migrate.js";
 export { explainConnectionError } from "./diagnose.js";
 export * from "./attempts.js";
+export * from "./rounds.js";

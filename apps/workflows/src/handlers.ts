@@ -2,11 +2,12 @@
 // and tests call them directly with a pool pointed at a throwaway database.
 import type pg from "pg";
 import {
-  appendFacts, getAttempt, getAttemptAudio, listFacts, markFailed, markGraded, setTranscript, type AttemptCard, type FactInput,
+  appendFacts, getAttempt, getAttemptAudio, getRound, insertCards, listCards, markFailed, markGraded, setTranscript,
+  type AttemptCard, type FactInput,
 } from "@dimelo/db";
-import { cardPrompt, corpora, corpusOf, DEFAULT_CORPUS, validateFact } from "@dimelo/corpus";
+import { cardRecord, corpora, corpusOf, validateFact, wordCard } from "@dimelo/corpus";
 import type { Grade, Providers } from "./providers/index.js";
-import { schedule } from "@dimelo/fold";
+import type { CardSpec } from "@dimelo/fold";
 
 export async function dbPing(db: pg.Pool) {
   const host = new URL(process.env.DATABASE_URL ?? "postgres://unset").hostname;
@@ -45,29 +46,36 @@ export async function recordFacts(db: pg.Pool, facts: FactInput[]): Promise<Reco
 }
 
 export interface GenerateCardsArgs {
-  userId: string;
-  /** ISO time to plan for. Default: now. Passing it makes a run replayable. */
-  at?: string;
-  size?: number;
+  roundId: string;
 }
 
 /**
- * Build a deck from the user's facts: a pure schedule over the fold, plus each
- * card's prompt. Nothing is stored: the same facts and time give the same deck, so
- * the web service can compute it too, and any deck can be replayed later.
+ * Write the round's phrase and sentence cards. The web service plans the round
+ * (card specs) and writes its single-word cards itself; this writes the rest in
+ * one batch with the configured writer (fake templates, or a model a few specs
+ * per call). A spec the writer can't do, or whose card fails validation, gets a
+ * plain word card instead, so the round is always complete. Positions that
+ * already have a card are skipped: a replayed run writes nothing new.
  */
-export async function generateCards(db: pg.Pool, { userId, at, size }: GenerateCardsArgs) {
-  const now = at ? new Date(at) : new Date();
-  const facts = await listFacts(db, userId);
-  const plan = schedule(corpora[DEFAULT_CORPUS], facts, now, { size });
-  return {
-    at: now.toISOString(),
-    facts: facts.length,
-    cards: plan.cards.map((c) => ({ ...c, ...cardPrompt(c.itemId)! })),
-    mix: plan.mix,
-    recurringTags: plan.recurringTags,
-    bands: plan.bands,
-  };
+export async function generateCards(db: pg.Pool, ai: Providers, { roundId }: GenerateCardsArgs) {
+  const round = await getRound(db, roundId);
+  if (!round) throw new UngradableError(`No round ${roundId}`);
+  const have = new Set((await listCards(db, roundId)).map((c) => c.position));
+  const todo = (round.specs as unknown as CardSpec[]).filter((s) => !have.has(s.position));
+  if (!todo.length) return { roundId, written: 0, fallback: 0, writer: ai.writer.name };
+  const level = typeof round.settings.learnerLevel === "string" ? round.settings.learnerLevel : undefined;
+  const written = await ai.writer.write(todo, { learnerLevel: level });
+  let fallback = 0;
+  const cards = todo.flatMap((spec, i) => {
+    const w = written[i];
+    if (w) return [{ position: spec.position, card: cardRecord(w, spec, ai.writer.name) }];
+    const plain = wordCard(spec.targets[0], spec.direction);
+    if (!plain) return [];
+    fallback++;
+    return [{ position: spec.position, card: cardRecord(plain, spec, "fallback@1") }];
+  });
+  const saved = await insertCards(db, round, cards);
+  return { roundId, written: saved.length - fallback, fallback, writer: ai.writer.name };
 }
 
 // ---- gradeAnswer: one answer -> transcript -> grade -> facts -------------------

@@ -122,3 +122,17 @@ export function validateCard(spec: SpecLike, card: WrittenCard): string | null {
   for (const t of spec.targets) if (!card.items.some((i) => i.itemId === t)) return `target ${t} isn't tested`;
   return null;
 }
+
+/** A written card as stored and snapshotted on attempts: the card plus who wrote it and why it was picked. */
+export interface CardRecord extends WrittenCard {
+  /** The scheduler's kind (review, learn, probe, grammar, drill): what attempts call `why`. */
+  why: string;
+  /** The scheduler's full reason, for "Why this card?". */
+  reason?: unknown;
+  writer: string;
+  level?: string;
+}
+
+export function cardRecord(card: WrittenCard, spec: { kind: string; why?: unknown; targets: string[] }, writer: string): CardRecord {
+  return { ...card, why: spec.kind, reason: spec.why, writer, level: getItem(spec.targets[0])?.level };
+}
