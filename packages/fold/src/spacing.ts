@@ -7,6 +7,7 @@
 // small SM-2-style step. Items are independent, so this parallelises and caches
 // per item, and replaying the ledger always gives the same schedule.
 
+import { isProduction } from "./mastery.js";
 export const DAY_MS = 86_400_000;
 
 /** The fields of a fact the scheduler reads. @dimelo/db's Fact satisfies it. */
@@ -17,6 +18,8 @@ export interface SchedFact {
   correct: boolean;
   errorTags?: readonly string[];
   createdAt: Date | string | number;
+  /** Recognition facts (skill "recognize") are skipped: spacing is about producing. */
+  skill?: string;
 }
 
 /** One answer to one item: all of that attempt's facts for the item, merged. */
@@ -73,7 +76,7 @@ function cmpFacts(a: SchedFact, b: SchedFact) {
 
 /** Ledger order, then one event per (attempt, item). Order of the input doesn't matter. */
 export function toEvents(facts: readonly SchedFact[]): ItemEvent[] {
-  const sorted = [...facts].sort(cmpFacts);
+  const sorted = facts.filter(isProduction).sort(cmpFacts);
   const byKey = new Map<string, ItemEvent>();
   const out: ItemEvent[] = [];
   for (const f of sorted) {

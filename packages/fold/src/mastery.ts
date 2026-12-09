@@ -21,7 +21,17 @@ const TOP = 6;
 export interface FoldFact {
   itemId: string;
   correct: boolean;
+  /** Facts for a recognition skill (Spanish -> English) never count: see RECOGNITION_SKILLS. */
+  skill?: string;
 }
+
+/**
+ * Skills that test understanding, not producing: Spanish shown, English answered.
+ * They're recorded in the ledger but kept out of mastery, spacing and every
+ * estimate, because "known" here means you can say it.
+ */
+export const RECOGNITION_SKILLS: ReadonlySet<string> = new Set(["recognize"]);
+export const isProduction = (f: { skill?: string }) => !f.skill || !RECOGNITION_SKILLS.has(f.skill);
 
 /** A transformation of levels: next[level]. Seven entries. */
 type Table = readonly Level[];
@@ -49,6 +59,7 @@ function combineStats(a: ItemStats, b: ItemStats): ItemStats {
 
 /** One fact as a monoid value. */
 export function ofFact(f: FoldFact): MasteryState {
+  if (!isProduction(f)) return emptyMastery;
   return new Map([[f.itemId, { table: f.correct ? ON_RIGHT : ON_MISS, n: 1, correct: f.correct ? 1 : 0 }]]);
 }
 
@@ -70,6 +81,7 @@ export function combine(a: MasteryState, b: MasteryState): MasteryState {
 export function foldMastery(facts: Iterable<FoldFact>): MasteryState {
   const out = new Map<string, ItemStats>();
   for (const f of facts) {
+    if (!isProduction(f)) continue;
     const prev = out.get(f.itemId);
     const one: ItemStats = { table: f.correct ? ON_RIGHT : ON_MISS, n: 1, correct: f.correct ? 1 : 0 };
     out.set(f.itemId, prev ? combineStats(prev, one) : one);

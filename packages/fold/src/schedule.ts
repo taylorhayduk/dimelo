@@ -68,6 +68,12 @@ export interface ScheduleOptions {
   isKnown?: (itemId: string) => boolean;
   /** Items to leave out, e.g. cards already queued in an open session. */
   exclude?: ReadonlySet<string>;
+  /**
+   * "mix" (default): reviews, learning, new grammar and probes. "weak": only what
+   * you've got wrong: items whose last answer was a miss, and due reviews of items
+   * with lapses or a recurring mistake. No probes, no new grammar.
+   */
+  focus?: "mix" | "weak";
 }
 
 export const MIX = {
@@ -168,6 +174,18 @@ export function schedule(corpus: SchedCorpus, facts: readonly SchedFact[], now: 
     pFn = (rank) => (fit ? curveAt(fit, rank) : curveAt({ a: 0, b: -1.5, pivot: total / 4, cov: [[0, 0], [0, 0]] }, rank));
   } else if (opts.pKnown !== "band") pFn = opts.pKnown;
   const bands = bandStats(corpus, sched, pFn);
+
+  if (opts.focus === "weak") {
+    const weakReviews = reviews.filter((r) => r.why.kind === "review" && (r.why.lapses > 0 || r.why.boostedBy.length > 0));
+    const nLearn = Math.min(learn.length, size);
+    const nReview = Math.min(weakReviews.length, size - nLearn);
+    return {
+      cards: interleave({ review: weakReviews.slice(0, nReview), learn: learn.slice(0, nLearn), probe: [], grammar: [] }),
+      mix: { size, quotas: { review: nReview, learn: nLearn, probe: 0, grammar: 0 }, probeShare: 0, seenVocab: corpus.vocab.filter((v) => sched.has(v.id)).length, due: reviews.length, learning: learn.length },
+      recurringTags: recurring,
+      bands: [],
+    };
+  }
 
   // Split the slots, then hand unused slots on: review -> grammar -> learn -> probe -> back round.
   const quotas: Record<CardKind, number> = { review: 0, learn: 0, probe: 0, grammar: 0 };
