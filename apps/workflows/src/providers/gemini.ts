@@ -7,6 +7,7 @@ import { baseMime, request, type Fetch } from "./http.js";
 import { GRADE_INSTRUCTIONS, gradeRequest, gradeSchema, GraderOutputError, LISTEN_AND_GRADE_INSTRUCTIONS, parseGrade, TRANSCRIBE_INSTRUCTIONS } from "./prompt.js";
 import { checkClip, type Limits, type SpendGuard, type Usage } from "./spend.js";
 import type { AudioGrader, Grade, Grader, Transcriber } from "./types.js";
+import { parseCards, writeInBatches, writeRequest, writeSchema, WRITE_INSTRUCTIONS, type CardWriter } from "./cards.js";
 
 export type GeminiConfig = {
   apiKey: string;
@@ -109,6 +110,19 @@ export function geminiAudioGrader(cfg: GeminiConfig): AudioGrader {
       const { transcript, ...grade } = parseGrade(text, card);
       if (transcript === undefined) throw new GraderOutputError("Gemini's reply has no transcript.");
       return { transcript, grade: grade as Grade };
+    },
+  };
+}
+
+/** Phrase and sentence cards, a few specs per call, each card checked by validateCard. */
+export function geminiCardWriter(cfg: GeminiConfig): CardWriter {
+  return {
+    name: `gemini:${cfg.model}`,
+    async write(specs, opts = {}) {
+      return writeInBatches(specs, async (batch) => {
+        const text = await generate(cfg, { purpose: "write", system: WRITE_INSTRUCTIONS, parts: [{ text: writeRequest(batch, opts.learnerLevel) }], schema: writeSchema(batch) });
+        return parseCards(text, batch);
+      });
     },
   };
 }

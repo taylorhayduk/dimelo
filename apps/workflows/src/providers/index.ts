@@ -8,14 +8,16 @@
 //   AI_PROVIDER=gemini-audio  one Gemini call per spoken answer: audio in, grade out
 //   AI_PROVIDER=custom        TRANSCRIBE_PROVIDER + GRADE_PROVIDER, mixed freely
 import { fakeProviders } from "./fake.js";
-import { geminiAudioGrader, geminiGrader, geminiTranscriber, type GeminiConfig } from "./gemini.js";
+import { geminiAudioGrader, geminiCardWriter, geminiGrader, geminiTranscriber, type GeminiConfig } from "./gemini.js";
+import type { CardWriter } from "./cards.js";
 import type { Fetch } from "./http.js";
-import { GROQ_BASE, OPENAI_BASE, openaiGrader, openaiTranscriber } from "./openai.js";
+import { GROQ_BASE, OPENAI_BASE, openaiCardWriter, openaiGrader, openaiTranscriber } from "./openai.js";
 import { limitsFromEnv, type SpendGuard } from "./spend.js";
 import type { Grader, Providers, Transcriber } from "./types.js";
 
 export type { AudioGrader, Check, Grade, Grader, Providers, Transcriber } from "./types.js";
 export { fakeGrader, fakeProviders, fakeTranscriber } from "./fake.js";
+export { fakeCardWriter, parseCards, writeRequest, writeSchema, WRITE_BATCH, type CardWriter, type WriteSpec } from "./cards.js";
 export { budgetFromEnv, memorySpendGuard, pgSpendGuard, type SpendGuard } from "./spend.js";
 
 export const TRANSCRIBE_PROVIDERS = ["gemini", "openai", "groq"] as const;
@@ -77,13 +79,18 @@ export function providersFromEnv(env: NodeJS.ProcessEnv = process.env, deps: Pro
   if (t === "gemini") transcriber = geminiTranscriber(gemini());
   else transcriber = openaiTranscriber(openaiLike(t as "openai" | "groq", env.TRANSCRIBE_MODEL?.trim() || DEFAULT_MODELS.transcribe[t]));
 
+  // The card writer uses the grader's provider and model: one text model to configure.
   let grader: Grader;
-  if (g === "gemini") grader = geminiGrader(gemini());
-  else {
+  let writer: CardWriter;
+  if (g === "gemini") {
+    grader = geminiGrader(gemini());
+    writer = geminiCardWriter(gemini());
+  } else {
     const model = env.GRADE_MODEL?.trim() || DEFAULT_MODELS.grade[g];
     if (!model) throw new ProviderConfigError(`GRADE_PROVIDER=${g} needs GRADE_MODEL (a model that supports JSON schema output).`);
     grader = openaiGrader(openaiLike(g as "openai" | "groq", model));
+    writer = openaiCardWriter(openaiLike(g as "openai" | "groq", model));
   }
 
-  return mode === "gemini-audio" ? { transcriber, grader, audioGrader: geminiAudioGrader(gemini()) } : { transcriber, grader };
+  return mode === "gemini-audio" ? { transcriber, grader, writer, audioGrader: geminiAudioGrader(gemini()) } : { transcriber, grader, writer };
 }

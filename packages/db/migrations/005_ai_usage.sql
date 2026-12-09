@@ -6,7 +6,7 @@ CREATE TABLE ai_usage (
   id             bigserial PRIMARY KEY,
   created_at     timestamptz NOT NULL DEFAULT now(),
   attempt_id     uuid,
-  purpose        text NOT NULL,          -- transcribe | grade | listen
+  purpose        text NOT NULL,          -- transcribe | grade | listen | write (card batches)
   provider       text NOT NULL,          -- gemini | openai | groq | anthropic
   model          text NOT NULL,
   input_tokens   integer,

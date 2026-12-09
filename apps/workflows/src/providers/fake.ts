@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { getItem, LEVELS, normalizeAnswer, type Level } from "@dimelo/corpus";
 import type { AttemptCard } from "@dimelo/db";
 import type { Grade, Grader, Providers, Transcriber } from "./types.js";
+import { fakeCardWriter } from "./cards.js";
 
 /** A number in [0, 1) from a string, the same every time: replays see the same answer. */
 function unit(...parts: string[]): number {
@@ -60,7 +61,7 @@ export function fakeGrader(): Grader {
       // Each check gets its own slot, and expected/produced from the card's expect
       // text: the fake can't tell which words belong together, a model grader can.
       const checks = card.items.map((c, slot) => {
-        const correct = said.includes(c.expect);
+        const correct = [c.expect, ...(c.alternatives ?? [])].some((e) => e && said.includes(e));
         const item = getItem(c.itemId);
         const errorTags = correct ? [] : item?.type === "gram" ? item.errorTags.slice(0, 1) : [`${c.itemId.split(":")[0]}:lexical:not-said`];
         return { itemId: c.itemId, skill: c.skill, correct, errorTags, slot, expected: c.expect, produced: correct ? c.expect : null };
@@ -78,5 +79,5 @@ function feedback(card: AttemptCard, checks: Grade["checks"]): string {
 }
 
 export function fakeProviders(opts: FakeOptions = {}): Providers {
-  return { transcriber: fakeTranscriber(opts), grader: fakeGrader() };
+  return { transcriber: fakeTranscriber(opts), grader: fakeGrader(), writer: fakeCardWriter() };
 }

@@ -10,7 +10,15 @@ export type AttemptCard = {
   level?: string;
   /** Why this card was shown: "placement", or the scheduler's kind (review, learn, probe, grammar). */
   why?: string;
-  items: { itemId: string; skill: string; expect: string }[];
+  /** en-es (default): English shown, Spanish answered. es-en: Spanish shown, English answered (skill recognize). */
+  direction?: "en-es" | "es-en";
+  /** word | phrase | sentence, for written cards. */
+  length?: string;
+  hint?: string;
+  /** Which card writer made it: "word@1", "fake@1", "gemini:<model>", "fallback@1". */
+  writer?: string;
+  /** expect: normalized text a right answer contains; alternatives: other texts that also count. */
+  items: { itemId: string; skill: string; expect: string; alternatives?: string[] }[];
 };
 
 export type AttemptOutcome = "answered" | "dont_know" | "skipped" | "timeout";

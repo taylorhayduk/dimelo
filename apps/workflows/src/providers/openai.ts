@@ -7,6 +7,7 @@ import { fileNameFor, baseMime, request, type Fetch } from "./http.js";
 import { GRADE_INSTRUCTIONS, gradeRequest, gradeSchema, GraderOutputError, parseGrade, TRANSCRIBE_STYLE_PROMPT } from "./prompt.js";
 import { checkClip, estimateSeconds, type Limits, type SpendGuard } from "./spend.js";
 import type { Grader, Transcriber } from "./types.js";
+import { parseCards, writeInBatches, writeRequest, writeSchema, WRITE_INSTRUCTIONS, type CardWriter } from "./cards.js";
 
 export const OPENAI_BASE = "https://api.openai.com/v1";
 export const GROQ_BASE = "https://api.groq.com/openai/v1";
@@ -85,6 +86,35 @@ export function openaiGrader(cfg: OpenAIConfig): Grader {
       if (choice?.finish_reason === "length") throw new GraderOutputError(`${cfg.provider} hit the ${cfg.limits.maxOutputTokens}-token cap (AI_MAX_OUTPUT_TOKENS).`);
       const { transcript: _ignored, ...grade } = parseGrade(choice?.message?.content ?? "", card);
       return grade;
+    },
+  };
+}
+
+/** Phrase and sentence cards through chat completions with a strict JSON schema. */
+export function openaiCardWriter(cfg: OpenAIConfig): CardWriter {
+  return {
+    name: `${cfg.provider}:${cfg.model}`,
+    async write(specs, opts = {}) {
+      return writeInBatches(specs, async (batch) => {
+        await cfg.guard.check();
+        const reply = (await request(cfg.provider, `${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+          headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+          body: JSON.stringify({
+            model: cfg.model,
+            messages: [{ role: "system", content: WRITE_INSTRUCTIONS }, { role: "user", content: writeRequest(batch, opts.learnerLevel) }],
+            response_format: { type: "json_schema", json_schema: { name: "cards", strict: true, schema: writeSchema(batch) } },
+            max_completion_tokens: cfg.limits.maxOutputTokens,
+          }),
+        }, { fetch: cfg.fetch })) as ChatReply;
+        await cfg.guard.record({
+          purpose: "write", provider: cfg.provider, model: cfg.model,
+          inputTokens: reply.usage?.prompt_tokens, outputTokens: reply.usage?.completion_tokens,
+        });
+        const choice = reply.choices?.[0];
+        if (choice?.message?.refusal) throw new GraderOutputError(`${cfg.provider} refused: ${choice.message.refusal}`);
+        if (choice?.finish_reason === "length") throw new GraderOutputError(`${cfg.provider} hit the ${cfg.limits.maxOutputTokens}-token cap (AI_MAX_OUTPUT_TOKENS).`);
+        return parseCards(choice?.message?.content ?? "", batch);
+      });
     },
   };
 }

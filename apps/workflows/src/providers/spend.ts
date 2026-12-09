@@ -36,7 +36,7 @@ export function priceOf(model: string): Price {
 
 export type Usage = {
   attemptId?: string;
-  purpose: "transcribe" | "grade" | "listen";
+  purpose: "transcribe" | "grade" | "listen" | "write";
   provider: string;
   model: string;
   /** Text input tokens (not counting audio). */

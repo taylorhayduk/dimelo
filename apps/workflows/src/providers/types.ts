@@ -1,3 +1,4 @@
+import type { CardWriter } from "./cards.js";
 import type { AttemptCard } from "@dimelo/db";
 
 /** Turns a short audio clip into text. */
@@ -66,5 +67,7 @@ export interface AudioGrader {
 export interface Providers {
   transcriber: Transcriber;
   grader: Grader;
+  /** Writes phrase and sentence cards from card specs. Same provider as the grader. */
+  writer: CardWriter;
   audioGrader?: AudioGrader;
 }

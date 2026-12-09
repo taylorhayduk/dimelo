@@ -44,7 +44,8 @@ Rules:
 - features: the Universal Dependencies features of the expected form, written "Key=Value|Key=Value" (e.g. "Mood=Ind|Number=Sing|Person=1|Tense=Imp"), or "" when they don't apply.
 - errorTags: only when correct is false, and only from the allowed list given for that item, written exactly as listed or as "<corpus>:<category>:<detail>" with an allowed category. Empty when correct is true.
 - confidence: 0 to 1, how sure you are of this check. Lower it when the transcript is garbled or ambiguous.
-- feedback: one short, kind sentence in plain English for the learner. No grammar terms. You may quote the correct Spanish.`;
+- feedback: one short, kind sentence in plain English for the learner. No grammar terms. You may quote the correct Spanish.
+- If the card's direction is "es-en", it's the other way round: they saw the Spanish (card.prompt) and answered in English. Judge only whether they understood each item: any natural English that carries its meaning is right, and the English itself isn't graded. Skill is "recognize"; expected and produced are English words; errorTags only for a meaning they got wrong (lexical) or a form they misread (tense, person, number...).`;
 
 /** The card as the grader sees it: everything needed to judge, nothing about the learner. */
 export function gradeRequest(card: AttemptCard, transcript: string): string {
@@ -57,7 +58,10 @@ export function gradeRequest(card: AttemptCard, transcript: string): string {
     if (item?.type === "vocab") return { ...base, word: item.lemma, partOfSpeech: item.pos, meaning: item.en.slice(0, 3), allowedErrorCategories };
     return { ...base, allowedErrorCategories };
   });
-  return JSON.stringify({ card: { english: card.prompt, oneCorrectAnswer: card.reference ?? null, items }, transcript }, null, 2);
+  if (card.direction === "es-en") {
+    return JSON.stringify({ card: { direction: "es-en", spanish: card.prompt, oneCorrectAnswer: card.reference ?? null, items }, transcript }, null, 2);
+  }
+  return JSON.stringify({ card: { direction: "en-es", english: card.prompt, oneCorrectAnswer: card.reference ?? null, items }, transcript }, null, 2);
 }
 
 /** Model-facing schema for one check. Every field required: strict modes (OpenAI, Groq) need that. */
