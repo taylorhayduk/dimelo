@@ -379,7 +379,8 @@ export const ROUND_WAIT_MS = 30_000;
 /**
  * Which verbs the card writer can drill. The keyless writer (AI_PROVIDER=fake, the
  * default) conjugates regular verbs in a few tenses only; a model can do any. The
- * web service and the workflow share the env group, so they agree on AI_PROVIDER.
+ * web service and the workflow share the dimelo-ai env group, so they agree on
+ * AI_PROVIDER. The web service never calls a model and holds no AI keys.
  */
 function canDrill(): ((verbId: string, grammarId: string) => boolean) | undefined {
   const provider = process.env.AI_PROVIDER?.trim() || "fake";

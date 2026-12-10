@@ -62,7 +62,7 @@ flowchart LR
 
 1. **Open the web service URL and sign up.** Expected: the placement round starts and grades appear within a few seconds.
 2. **Answer five cards quickly.** Expected: the pending chips flip to ✓/✗ out of order. In the Dashboard, the workflow service shows five `gradeAnswer` runs, each with three steps.
-3. **Switch to real grading.** In the Dashboard, add `AI_PROVIDER=gemini` and `GEMINI_API_KEY` to the `dimelo-ai` environment group ([docs/providers.md](docs/providers.md)). Don't put `AI_PROVIDER` in `render.yaml`: a Blueprint sync would reset it. Expected: real transcripts and grades, stopped for the day once spend reaches `AI_DAILY_BUDGET_USD` ($1 by default).
+3. **Switch to real grading.** In the Dashboard, add `AI_PROVIDER=gemini` to the `dimelo-ai` environment group and `GEMINI_API_KEY` to the `dimelo-workflows` service only (it's the only service that calls a model) ([docs/providers.md](docs/providers.md)). Don't put `AI_PROVIDER` in `render.yaml`: a Blueprint sync would reset it. Expected: real transcripts and grades, stopped for the day once spend reaches `AI_DAILY_BUDGET_USD` ($1 by default).
 4. **Add a nightly deck.** Workflows have no built-in schedule, so add a Cron Job that calls `generateCards`. Not included yet.
 
 ## Learn more

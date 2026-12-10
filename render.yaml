@@ -12,11 +12,15 @@ databases:
     postgresMajorVersion: "17"
 
 envVarGroups:
-  # Grading settings shared by the web service and the workflow service.
-  # AI_PROVIDER is deliberately not declared here: unset means the keyless fake grader.
-  # For real grading, add AI_PROVIDER=gemini and GEMINI_API_KEY to this group in the
-  # Dashboard (docs/providers.md). A value declared in this file would be reset on
-  # every Blueprint sync, so the switch would quietly flip back to fake.
+  # Non-secret grading settings, shared because both services read AI_PROVIDER:
+  # the workflow to pick a grader, the web service only to know which verb drills
+  # the card writer can handle. Nothing secret belongs here.
+  #
+  # For real grading (docs/providers.md):
+  #   - this group:                 AI_PROVIDER=gemini
+  #   - dimelo-workflows only:      GEMINI_API_KEY  (Environment tab; only the workflow calls a model)
+  # Neither is declared in this file on purpose: unset AI_PROVIDER means the keyless
+  # fake grader, and a value declared here would be reset on every Blueprint sync.
   - name: dimelo-ai
     envVars:
       - key: AI_DAILY_BUDGET_USD
