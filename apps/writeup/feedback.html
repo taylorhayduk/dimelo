@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How it went: building Dímelo on Render</title>
+  <meta name="description" content="Taylor's alpha-test feedback from building Dímelo on Render Workflows: what worked, what broke, the friction log highlights with how sure each one is, how it was built with a coding agent, and a quality checklist for Render templates." />
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">Dímelo</a>
+  <nav class="tabs" aria-label="Sections">
+    <a href="index.html">Here's my work</a>
+    <a href="feedback.html" aria-current="page">Here's my feedback</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">How it went</p>
+    <h1>Say it out loud, keep going, and let Render do the judging.</h1>
+    <p class="lede">I coded out a spoken language trainer and got it running on Render in a few days. Here's what worked, what broke, and what I'd tell Render's Product and Engineering teams.</p>
+    <p class="byline">By Taylor · Render Workflows, Postgres, a Web Service and two Static Sites, from one <code>render.yaml</code></p>
+  </div>
+</section>
+
+<main>
+<div class="wrap">
+
+<h2 id="two-ideas">Two ideas</h2>
+
+<p>Most flashcard apps are built around the card: you see it, you flip it, you rate yourself. Dímelo is built around two different ideas.</p>
+
+<div class="ideas">
+  <div class="idea">
+    <span class="n">1</span>
+    <h3>You never wait on the grader</h3>
+    <p>You say the Spanish, press Space, and the next prompt is already there. Transcribing and grading happen somewhere else, later, and the results find their way back to you.</p>
+  </div>
+  <div class="idea">
+    <span class="n">2</span>
+    <h3>Facts, not cards</h3>
+    <p>Every answer is broken into facts: this verb form right, this noun right, this adjective's gender wrong. Dímelo keeps every one, so at any moment it knows exactly which words and which grammar you can actually produce.</p>
+  </div>
+</div>
+
+<p>The first idea is a user-experience promise. The second is a data model. They need each other: if grading is slow and happens in the background, you'd better be storing something richer than "card 41: correct," or all that patience buys you nothing.</p>
+
+<h3>The flow that made it click</h3>
+
+<p>The best moment of the build was the first time the speaking loop felt right. The mic stays open. You say it, hit Space, and you're on the next card while that card's clip is closed off and shipped up on its own. No hold-to-talk button, no spinner, no "grading…". Five cards in, it stops feeling like an app and starts feeling like a conversation with a patient tutor who takes notes. It's the default now.</p>
+
+<h3>Why Render Workflows was the right fit</h3>
+
+<p>"Create now, judge later" is a very specific shape. Something slow, flaky and occasionally expensive has to judge every answer exactly once, survive a provider hiccup, and not care what order things finish in. I didn't build a queue, a worker, a retry table or a dead-letter anything. I wrote three steps and called <code>startFlow</code>. That's the pitch for Workflows, and in this app it held up.</p>
+
+<h2 id="agent">How I built it with a coding agent</h2>
+
+<p>I built Dímelo with a coding agent doing most of the typing, and me making the product calls and testing on my own machine. 110 commits across four working days (20, 71, 10 and 9 a day), each small enough to read. What made that work:</p>
+
+<ul>
+  <li><strong>A standing rule: verify, don't guess.</strong> Before any Workflows code, the agent read the current docs and unpacked the published SDK (<code>@renderinc/sdk@1.14.0</code>) to confirm every import and signature. Most of the friction log came out of that habit, because that's where the docs, the README and the types disagreed.</li>
+  <li><strong>Zero-cost tests from day one.</strong> Real Postgres per test file, a fake AI provider, and outbound network blocked, so the agent could run the suite as often as it liked without spending a cent.</li>
+  <li><strong>A build log written as we went</strong>, so every decision and course correction has a dated entry instead of living in someone's memory.</li>
+  <li><strong>Product calls stayed mine.</strong> The agent's first practice screen listed every answer with its grade and popped up "whoops" notices. I found it clunky, so misses became correction cards. It asked learners to pick their level, and I cut that in favor of a ramp. It built hold-to-talk, and I wanted speak-and-Space.</li>
+</ul>
+
+<p>Where the agent was confidently wrong, and how it got caught:</p>
+
+<ul>
+  <li>Its provider research picked the cheapest Gemini model from Google's pricing page. That model turned out to be closed to new API keys. My first live run caught it: every answer failed with a 404, and because the adapter passed Google's error straight through, the fix took a minute.</li>
+  <li>Its first vocabulary estimator rated a B1 learner as C1 after a short placement. A real placement run exposed it within the hour, the simulation suite confirmed it, and the placement level became the prior.</li>
+  <li>It left an unquoted colon in YAML frontmatter and took down the first Blueprint deploy. Render's build log pointed at the exact line and column.</li>
+</ul>
+
+<p>The lesson I'd bring to Render: when the docs, an SDK README and an agent's training data disagree, the agent doesn't hesitate. It picks one and runs with it. Agents also work from older examples, often in sandboxes that can't download CLI binaries, and they copy commands literally. Keeping docs, READMEs, <code>llms.txt</code> and agent skills consistent is DX work now. To help with that, the repo ships an <a href="https://github.com/taylorhayduk/dimelo/blob/main/llms.txt"><code>llms.txt</code></a> and a <a href="https://github.com/taylorhayduk/dimelo/blob/main/skills/render-async-judge/SKILL.md"><code>render-async-judge</code> agent skill</a> that tells an agent to verify the SDK before writing code.</p>
+
+<h2 id="what-broke">What broke</h2>
+
+<p><strong><code>sh: render: command not found</code>.</strong> Local workflow dev needs the Render CLI 2.35.0+, and nothing between <code>npm install @renderinc/sdk</code> and that error says so. <code>npm run dev:workflows</code> now checks first and prints the install command for your OS.</p>
+
+<p><strong>The local server runs tasks, not flows.</strong> So <code>gradeAnswer</code> can't run under <code>render workflows dev</code>, and Workflows have no preview environments, so a flow's first real run is on Render. I worked around it with a task twin that runs the same steps inline.</p>
+
+<p><strong><code>RENDER_API_KEY</code> went missing.</strong> It was entered at Blueprint creation, but the web service started without it. Either it landed in the wrong field or a blank one was accepted silently. The app now catches the SDK's error and says exactly where to set the key.</p>
+
+<p><strong>"role dimelo does not exist."</strong> My laptop's own Postgres on 5432 answered instead of the Docker one. Not Render's fault, but any forker could hit it, so the dev database moved to 54329 and the error now explains itself.</p>
+
+<figure class="shot">
+  <img src="images/first-green-deploy.png" alt="Render Dashboard: the first green deploy" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>The first green deploy, one colon later<code>apps/writeup/images/first-green-deploy.png</code></div>
+  <figcaption>Green, one colon later.</figcaption>
+</figure>
+
+<h2 id="friction">Friction log highlights</h2>
+
+<p>The <a href="https://dimelo-docs.onrender.com/friction-log">full friction log</a> has 13 entries written as alpha-test reports: steps to reproduce, expected, actual, suggested fix. Each one says how I know. A PM's first question is "did you reproduce it?", so here's the answer for each one up front.</p>
+
+<div class="callout">
+  <p><strong>The big one: let a Blueprint wire its own services together.</strong> When a <code>render.yaml</code> declares a web service and a workflow, it already knows one has to call the other. Let me say so right there ("<code>dimelo-web</code> can run tasks on <code>dimelo-workflows</code>") and have Render generate a key scoped to exactly that. Blueprints already do this kind of wiring: <code>fromDatabase</code> hands over a connection string, and <code>fromService</code> hands over a host and port. A scoped run key is the next property on a feature that already exists. Today every Workflows template needs someone to create a personal, account-wide API key by hand after the fact, which is the only manual step in Dímelo's deploy and the one that failed once (#13). <a href="https://dimelo-docs.onrender.com/friction-log#_8-a-blueprint-can-t-wire-its-own-web-service-to-its-own-workflow-without-a-user-made-api-key">Friction #8</a> <span class="conf hi">Reproduced</span></p>
+</div>
+
+<table>
+  <thead><tr><th>#</th><th>What happened</th><th>Suggested fix</th><th>How sure</th></tr></thead>
+  <tbody>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_6-the-cli-docs-don-t-say-workflows-local-dev-needs-cli-2-35-0-or-how-to-check-your-version">6</a></td><td>Local dev needs CLI 2.35.0+, but the SDK README never mentions the CLI, and the CLI page never mentions the version.</td><td>A prerequisite line in the README, and an upgrade hint from <code>render workflows dev</code>.</td><td><span class="conf hi">Reproduced on a fresh Mac</span></td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_4-no-guidance-or-test-context-for-unit-testing-workflow-tasks">4</a></td><td>No docs or helpers for unit-testing tasks. The SDK's types say tasks are tested against a context you supply, but none is exported.</td><td>Export a test task and flow context, and add a testing page. Mine is about 60 lines.</td><td><span class="conf hi">Reproduced</span></td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_5-new-render-throws-at-construction-without-render-api-key">5</a></td><td><code>new Render()</code> throws at import time without <code>RENDER_API_KEY</code>, which breaks every test that imports the module.</td><td>Check the token on the first request.</td><td><span class="conf hi">Reproduced</span></td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_7-the-local-task-server-can-t-run-flows-and-the-sdk-readme-doesn-t-say-so">7</a></td><td>The local server can't run flows, and the SDK README documents flows right next to <code>render workflows dev</code> without saying so.</td><td>One line in the README now. Run flow steps inline locally later.</td><td><span class="conf mid">Confirmed in docs; not run against the CLI</span></td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_12-a-value-declared-in-render-yaml-silently-overrides-the-dashboard-on-the-next-sync-env-groups-included">12</a></td><td>A value in <code>render.yaml</code> silently overwrites a Dashboard edit on the next sync, so "default in the file, override in the Dashboard" undoes itself.</td><td>Mark Blueprint-managed variables in the Dashboard and list reverted values in the sync summary.</td><td><span class="conf mid">From the docs; not yet seen happen</span></td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_13-render-api-key-entered-at-blueprint-creation-but-the-web-service-started-without-it">13</a></td><td>A <code>sync: false</code> key entered at Blueprint creation was missing at runtime.</td><td>Show each prompt's service, flag blank ones, and display a <code>description</code> from <code>render.yaml</code>.</td><td><span class="conf lo">Seen once; cause unknown</span></td></tr>
+  </tbody>
+</table>
+
+<h2 id="checklist">What I'd standardize for Render templates</h2>
+
+<p>Every one of these came from a mistake or a near-miss in this build. I'd make them the bar for anything in <code>render-examples</code>, and check them in CI where possible.</p>
+
+<ul class="check">
+  <li><strong>Deploys from a fresh fork with zero third-party keys.</strong> Fake providers by default. The only prompt is something Render itself can't generate yet.</li>
+  <li><strong>A <code>buildFilter</code> on every service in a monorepo</strong>, so a docs change never redeploys the backend.</li>
+  <li><strong>Migrations that are safe to run twice</strong>, under an advisory lock, in the start command when the plan can't use <code>preDeployCommand</code>.</li>
+  <li><strong>Every run start is idempotent</strong> and retries 429s with backoff and jitter.</li>
+  <li><strong>Workflow code is testable without Render:</strong> plain-function bodies and a fake context, with outbound network blocked in tests.</li>
+  <li><strong>Values users will change in the Dashboard stay out of <code>render.yaml</code></strong> and are defaulted in code.</li>
+  <li><strong>Errors say where to fix them</strong> (which env var, on which service, which command), not just what failed.</li>
+  <li><strong>Ships an <code>llms.txt</code>,</strong> with commands an agent can copy literally and the minimum CLI and SDK versions pinned.</li>
+  <li><strong>A README in house style</strong>, with "Expected:" after every step and a Mermaid diagram of the services.</li>
+</ul>
+
+<h2 id="next">What I'd do next</h2>
+
+<ul>
+  <li><strong>Stream run events.</strong> The page polls one indexed table every 1.5 seconds while anything is pending. That was boring and worked on day one, so it shipped first. The SDK's <code>taskRunEvents</code> SSE stream is the right feed, and it would also be a better showcase for Workflows.</li>
+  <li><strong>A grader eval.</strong> A fixture set of deliberately wrong spoken answers (wrong gender, ser/estar, a missing <em>se</em>), scored against each provider. Its first job is to check whether "transcribe blind" really stops models from correcting the learner.</li>
+  <li><strong>A nightly Cron Job for <code>generateCards</code></strong>, so tomorrow's deck is ready before you are.</li>
+  <li><strong>The scoped run key</strong>, the day Render ships it, to delete the last manual step.</li>
+</ul>
+
+<div class="actions">
+  <a class="button" href="index.html">← Back to the tutorial</a>
+  <a class="button alt" href="https://dimelo-web.onrender.com">Open the live app</a>
+  <a class="button alt" href="https://dimelo-docs.onrender.com/friction-log">Full friction log</a>
+</div>
+
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    Built and deployed on Render: a Web Service, Workflows, Postgres and two Static Sites, from one <code>render.yaml</code>. Written in <a href="https://github.com/taylorhayduk/dimelo/blob/main/apps/writeup/STYLE.md">the Taylor style</a>.
+  </div>
+</footer>
+</body>
+</html>

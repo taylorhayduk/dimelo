@@ -20,6 +20,8 @@
 
 ## Docs
 
+- [Write-up site](apps/writeup/index.html): tutorial ("Here's my work") and alpha-test feedback ("Here's my feedback"), deployed as the dimelo-writeup static site
+- [Agent skill: render-async-judge](skills/render-async-judge/SKILL.md): add this create-now, judge-later Workflows pattern to any Node app on Render
 - [Build log](docs/journey.md): chronological record of decisions and fixes
 - [Friction log](docs/friction-log.md): Render Workflows and Blueprint rough edges, as alpha-test reports
 - [Ledger design](docs/ledger-design.md): why facts, not scores
