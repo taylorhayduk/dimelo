@@ -397,3 +397,11 @@ Not verified live yet: the Gemini writer is tested against recorded replies only
 <Screenshot name="first-green-deploy" caption="The first green deploy" />
 <Screenshot name="workflow-runs-out-of-order" caption="Five gradeAnswer runs finishing out of order" />
 <Screenshot name="flow-steps" caption="One gradeAnswer run: transcribe, grade, record" />
+
+## 2026-12-10: The write-up, and a style guide to write it in
+
+The tutorial pages explain the steps; the application needed the story. Before writing it I read Render's own Workflows tutorials and docs for house style (sentence-case headings, "you" for the reader, expected results after every step, Mermaid for architecture, no hype words) and reread a handful of writers I like for the rest: Julia Evans's one specific reader, Paul Graham's spoken language, Simon Willison's receipts, Dan Luu's precise caveats. The combination is [the Taylor style guide](./style-guide.md), and [How I built Dímelo on Render](./how-i-built-it.md) is written in it.
+
+It went into the existing `dimelo-docs` site rather than a new static site: the site already is the "how I built it" home, it redeploys on any `docs/**` change through its `buildFilter`, and a new service would have meant another Blueprint sync on deadline day for no reader benefit.
+
+<Screenshot name="dbping-private-network" caption="dbPing: a workflow run reaching Postgres over the internal URL" />
