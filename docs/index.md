@@ -23,5 +23,5 @@ features:
     details: Postgres keeps an append-only record of each time you used a word correctly or not. What to study next is computed from those facts alone.
   - icon: 🚀
     title: One Blueprint, one click
-    details: A single render.yaml defines the web service, workflow, database and this site. It deploys from a fresh fork with no AI keys: the only value you enter is a Render API key.
+    details: A single render.yaml defines the web service, workflow, database and this site. It deploys from a fresh fork with no AI keys. The only value you enter is a Render API key.
 ---

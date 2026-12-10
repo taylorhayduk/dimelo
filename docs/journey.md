@@ -381,3 +381,19 @@ Taylor asked for different kinds of practice: Spanish → English as well as the
 Not verified live yet: the Gemini writer is tested against recorded replies only.
 
 <Screenshot name="practice-settings" caption="Practice settings: direction and focus, with a verb drill card" />
+
+## 2026-12-10: Deploying with one Blueprint
+
+`render.yaml` grew from the docs site alone to everything: the web service, the `dimelo-workflows` workflow service, Postgres, and a `dimelo-ai` environment group shared by the web and workflow services (`AI_PROVIDER=fake` by default). I checked each field against the current Blueprint spec first. Workflows need a `region` and take no `plan`, since compute is set per task in code. Plan IDs are now compute sizes (`0.5c-512mb`, Postgres `0.1c-256mb`), not `starter` / `basic-256mb`.
+
+- **Free by default.** The web service and Postgres are on `free`, so a fork costs nothing to try. `preDeployCommand` isn't available on free web services, so migrations run in the start command (`npm run db:migrate && npm start -w @dimelo/web`). They're idempotent and hold an advisory lock, so a restart is safe.
+- **One manual value.** The web service needs `RENDER_API_KEY` to start workflow runs, and a Blueprint has no way to hand a service a credential for its own workflow. It's a `sync: false` variable that Render asks for once. We used a scoped key that can only read workflows and run tasks. ([Friction log #8](friction-log.md))
+- **Private network.** Both services take the database's internal `connectionString`, and they're in the same region (`oregon`), which the Workflows docs say is enough for runs to reach Postgres privately.
+- **Cut for time.** The nightly cron that calls `generateCards` didn't make the deadline. Cards are written on demand when a round starts, so nothing depends on it.
+
+**What broke.** The first Blueprint sync failed on the docs site: `incomplete explicit mapping pair` in `docs/index.md`. I'd edited a feature blurb in the VitePress frontmatter and left an unquoted `: ` in the middle of a YAML value. That was my mistake, not Render's, and Render's build log pointed straight at the line and column. The fix was to split the sentence, then run `npm run build:site` locally before pushing, which is now part of the checklist for any change to `docs/index.md`.
+
+<Screenshot name="blueprint-sync" caption="Blueprint sync creating every service" />
+<Screenshot name="first-green-deploy" caption="The first green deploy" />
+<Screenshot name="workflow-runs-out-of-order" caption="Five gradeAnswer runs finishing out of order" />
+<Screenshot name="flow-steps" caption="One gradeAnswer run: transcribe, grade, record" />
