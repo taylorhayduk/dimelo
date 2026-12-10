@@ -114,3 +114,4 @@ footer .wrap { padding: 32px 24px; }
 .side > div { background: var(--tint); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; font-size: 16px; }
 .side h4 { margin: 0 0 6px; font-size: 15px; }
 @media (max-width: 640px) { .side { grid-template-columns: 1fr; } .tabs a { padding: 6px 10px; font-size: 13.5px; } }
+figure.tall img { max-height: 760px; object-fit: cover; object-position: top; }

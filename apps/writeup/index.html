@@ -42,13 +42,15 @@
   <figcaption>Five quick answers, five flow runs, grades landing in completion order.</figcaption>
 </figure>
 
+<p>Then you'll add a small agent on the same foundation: <code>buildLesson</code>, a flow where a model picks its own tools (your weak spots, corpus lookups, web search) and writes a lesson on what you keep getting wrong. Every model turn and tool call is a durable step.</p>
+
 <p>The same shape fits any app where a person acts fast and a model checks their work later: interview practice, code katas, document review, support-ticket triage.</p>
 
 <table>
   <thead><tr><th>Service</th><th>Render type</th><th>Role</th></tr></thead>
   <tbody>
     <tr><td><code>dimelo-web</code></td><td>Web Service</td><td>Saves each answer and starts a flow run. Never calls a model.</td></tr>
-    <tr><td><code>dimelo-workflows</code></td><td>Workflow</td><td><code>gradeAnswer</code> flow (transcribe → grade → record) and <code>generateCards</code> task.</td></tr>
+    <tr><td><code>dimelo-workflows</code></td><td>Workflow</td><td><code>gradeAnswer</code> flow (transcribe → grade → record), the <code>buildLesson</code> agent flow, and the <code>generateCards</code> task.</td></tr>
     <tr><td><code>dimelo-db</code></td><td>Postgres</td><td>Attempts, the append-only <code>facts</code> ledger, AI spend.</td></tr>
     <tr><td><code>dimelo-docs</code>, <code>dimelo-writeup</code></td><td>Static Sites</td><td>Tutorial, build log, friction log, and this page.</td></tr>
   </tbody>
@@ -230,24 +232,62 @@ npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
   <figcaption>The out-of-order story, from the Render side.</figcaption>
 </figure>
 
-<h2 id="agent-workloads">The same shape as an agent workload</h2>
+<h2 class="step-h" id="step-8"><span class="num">8</span>Add an agent: a tool loop where every turn is a step</h2>
 
-<p>Swap "grade an answer" for "run an agent turn" and the requirements barely change. Here's how each one maps onto Workflows in this app:</p>
+<p>Grading is a pipeline: the order of steps never changes. An agent decides its own next step. <code>buildLesson</code> gives a model three tools and up to six turns to write a short lesson:</p>
+
+<ul>
+  <li><strong><code>getWeakSpots</code></strong> folds your ledger into the items you keep missing. It's bound to your user ID on the server, so the model can't ask about anyone else.</li>
+  <li><strong><code>lookupCorpus</code></strong> returns a word's meanings and gender, or a grammar point's rule and examples.</li>
+  <li><strong><code>webSearch</code></strong> runs one Gemini call grounded with Google Search, at most twice per lesson.</li>
+</ul>
+
+<p>The web service starts it exactly like grading: <code>startFlow("buildLesson", [lesson.id], { idempotencyKey: lesson.id })</code>. Inside, the loop wraps every model turn and every tool call in a step:</p>
+
+<span class="file">apps/workflows/src/agent.ts (excerpt)</span>
+<pre><code>for (let turn = 1; turn &lt;= LIMITS.maxTurns; turn++) {
+  const final = turn === LIMITS.maxTurns;   // last turn: tools off, so it must answer
+  const reply = await step(`think-${turn}`,
+    (msgs) =&gt; model.next({ system: LESSON_SYSTEM, messages: msgs, tools: TOOLS, final }), [[...messages]]);
+  const calls = final ? [] : (reply.calls ?? []);
+  messages.push({ role: "model", text: reply.text, calls: reply.calls, raw: reply.raw });
+  if (!calls.length) return { markdown: cleanMarkdown(reply.text ?? ""), trace, model: model.name };
+
+  for (const [i, call] of calls.entries()) {
+    const out = await step(`tool-${turn}-${i + 1}-${call.name}`,
+      async (c, u) =&gt; { /* run the tool, count searches */ }, [call, usage]);
+    // ...hand the result back to the model on the next turn
+  }
+}</code></pre>
+
+<p>In the flow, <code>step</code> is <code>ctx.step</code> with retries. A run that fails on turn 4 resumes at turn 4 without paying again for turns 1 to 3, and model replies are kept verbatim in step results, so Gemini's thought signatures go back unchanged.</p>
+
+<div class="callout tip">
+  <span class="label">Tip</span>
+  <p>Make optional tools fail soft. When a search fails, return the error to the model as a tool result ("write the lesson without it") instead of throwing. A thrown error would use up the step's retries and then fail the whole lesson over a tool it didn't need.</p>
+</div>
+
+<p><strong>Expected:</strong> open <code>/lesson</code> and click <strong>Build me a lesson</strong>. The page shows the agent's trace (which tool it called on which turn) and then the lesson. With no AI keys, a scripted agent runs the same loop against your real ledger.</p>
+
+<figure class="tall">
+  <a href="images/lesson-agent.png"><img src="images/lesson-agent.png" alt="The /lesson page: the agent called getWeakSpots on turn 1 and lookupCorpus on turn 2, then wrote a lesson on casa, soy versus estoy, and comer" /></a>
+  <figcaption>A live run: two tool turns, no search needed, then the lesson. It cost $0.0016.</figcaption>
+</figure>
+
+<h3>What Workflows gives an agent</h3>
 
 <table>
-  <thead><tr><th>Agent need</th><th>How it's handled here</th></tr></thead>
+  <thead><tr><th>Agent need</th><th>In <code>buildLesson</code></th></tr></thead>
   <tbody>
-    <tr><td>Long-running work off the request path</td><td>The web service starts a run and returns. Steps run for up to the flow's <code>timeoutSeconds</code>.</td></tr>
-    <tr><td>Flaky tool and model calls</td><td>One <code>ctx.step</code> per external call, each with its own retry and backoff.</td></tr>
-    <tr><td>State that survives failure</td><td>Step results are persisted. A replay resumes after the last finished step instead of paying again.</td></tr>
-    <tr><td>Side effects exactly once</td><td>Idempotency key on start, and a <code>pending → graded</code> guard on the write.</td></tr>
-    <tr><td>Cost control</td><td>Every paid call checks a daily budget in Postgres first. A hard per-call token cap.</td></tr>
-    <tr><td>Untrusted model output</td><td>Strict JSON schema. Every tag and ID is validated against the corpus before it reaches the ledger.</td></tr>
-    <tr><td>Evals and replay</td><td>Facts are immutable events with the grader version, so any change can be replayed against history.</td></tr>
+    <tr><td>Work off the request path</td><td>Started with an ID and an idempotency key. The page polls for the result.</td></tr>
+    <tr><td>Flaky model and tool calls</td><td>Every turn and every tool call is a step with its own retries.</td></tr>
+    <tr><td>State that survives failure</td><td>Persisted step results. A replay resumes at the failed turn.</td></tr>
+    <tr><td>A loop that always ends</td><td>Six turns at most, with tools switched off on the last one.</td></tr>
+    <tr><td>Bounded tools</td><td>Weak spots scoped to the caller, two searches at most, IDs validated against the corpus.</td></tr>
+    <tr><td>Cost control</td><td>The same daily budget guard as grading.</td></tr>
+    <tr><td>Untrusted output</td><td>Markdown only, stored append-only, escaped before rendering, with only https links allowed.</td></tr>
   </tbody>
 </table>
-
-<p>What this app doesn't cover yet is running model-written code in a sandbox. That would be the next step for an agent template.</p>
 
 <h2 id="what-you-learned">What you learned</h2>
 
@@ -255,6 +295,7 @@ npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
   <li>Keep model calls off the request path: save, start a flow with an ID, return.</li>
   <li>Use idempotency keys and 429 backoff on the run API, and a pending-only guard on the final write.</li>
   <li>Split a pipeline into steps so retries are per call and finished work is never paid for twice.</li>
+  <li>Run an agent the same way: every model turn and tool call is a step, with a hard turn limit and fail-soft optional tools.</li>
   <li>Ship a keyless fake provider so a Blueprint deploys and demos from a fresh fork.</li>
 </ul>
 
@@ -263,6 +304,7 @@ npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
 <ul>
   <li><strong>Switch to real grading:</strong> set <code>AI_PROVIDER=gemini</code> on the <code>dimelo-ai</code> group and <code>GEMINI_API_KEY</code> on <code>dimelo-workflows</code> only. Expected: real transcripts, stopped for the day at <code>AI_DAILY_BUDGET_USD</code>.</li>
   <li><strong>Stream run events</strong> to the browser with the SDK's <code>taskRunEvents</code> instead of polling.</li>
+  <li><strong>Give the agent a sandbox:</strong> a tool that runs model-written code is the next step for an agent template, and it isn't covered here.</li>
   <li><strong>Add a nightly Cron Job</strong> that starts <code>generateCards</code>, since Workflows have no built-in schedule.</li>
   <li><strong>Hand it to a coding agent:</strong> the repo ships an <a href="https://github.com/taylorhayduk/dimelo/blob/main/llms.txt"><code>llms.txt</code></a> map and a <a href="https://github.com/taylorhayduk/dimelo/blob/main/skills/render-async-judge/SKILL.md"><code>render-async-judge</code> agent skill</a> that adds this pattern to any Node app on Render.</li>
 </ul>

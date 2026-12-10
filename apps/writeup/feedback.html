@@ -56,6 +56,12 @@
 
 <p>"Create now, judge later" is a very specific shape. Something slow, flaky and occasionally expensive has to judge every answer exactly once, survive a provider hiccup, and not care what order things finish in. I didn't build a queue, a worker, a retry table or a dead-letter anything. I wrote three steps and called <code>startFlow</code>. That's the pitch for Workflows, and in this app it held up.</p>
 
+<h3>Then I gave it a real agent</h3>
+
+<p>Grading is a pipeline, and the model never decides what happens next. So I added one piece of real agent work, small enough for an afternoon: <code>buildLesson</code>, a flow where Gemini loops over three tools (your weak spots from the ledger, corpus lookups, and grounded web search) and writes a short lesson on what you keep getting wrong. Every model turn and tool call is a durable step. In the first live run it called <code>getWeakSpots</code>, looked up three items, decided it didn't need to search, and wrote the lesson for $0.0016.</p>
+
+<p>Honest caveat: <strong>I haven't seen a successful web search yet.</strong> The grounded search returned HTTP 429 because my free-tier key has no search quota, and the step's retries would have failed the whole lesson. Search is optional, so a failed search now goes back to the model as a tool error and the lesson gets written without it. A test covers the fail-soft path. A successful search still needs a key with search quota.</p>
+
 <h2 id="agent">How I built it with a coding agent</h2>
 
 <p>I built Dímelo with a coding agent doing most of the typing, and me making the product calls and testing on my own machine. 110 commits across four working days (20, 71, 10 and 9 a day), each small enough to read. What made that work:</p>
