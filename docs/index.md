@@ -6,9 +6,6 @@ hero:
   tagline: How I built and deployed a spoken English→Spanish trainer on Render Workflows, Postgres and Express, as a one-click template.
   actions:
     - theme: brand
-      text: How I built it
-      link: /how-i-built-it
-    - theme: alt
       text: Start the tutorial
       link: /tutorial/
     - theme: alt

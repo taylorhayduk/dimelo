@@ -24,19 +24,11 @@ export default withMermaid(
     themeConfig: {
       logo: '/favicon.svg',
       nav: [
-        { text: 'How I built it', link: '/how-i-built-it' },
         { text: 'Tutorial', link: '/tutorial/' },
         { text: 'Build log', link: '/journey' },
         { text: 'Friction log', link: '/friction-log' },
       ],
       sidebar: [
-        {
-          text: 'The write-up',
-          items: [
-            { text: 'How I built Dímelo on Render', link: '/how-i-built-it' },
-            { text: 'Friction log highlights', link: '/how-i-built-it#friction-log-highlights' },
-          ],
-        },
         {
           text: 'Tutorial',
           items: [
@@ -55,7 +47,6 @@ export default withMermaid(
             { text: 'Testing', link: '/testing' },
             { text: 'Ledger design', link: '/ledger-design' },
             { text: 'Speech and grading providers', link: '/providers' },
-            { text: 'The Taylor style guide', link: '/style-guide' },
           ],
         },
       ],
