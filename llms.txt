@@ -12,7 +12,8 @@
 
 - [apps/web/src/app.ts](apps/web/src/app.ts): Express routes (attempts, rounds, progress, health)
 - [apps/web/src/workflows.ts](apps/web/src/workflows.ts): starts tasks and flows via @renderinc/sdk, with 429 backoff and idempotency keys
-- [apps/workflows/src/tasks.ts](apps/workflows/src/tasks.ts): workflow definitions: gradeAnswer flow, generateCards, recordFacts, dbPing tasks
+- [apps/workflows/src/tasks.ts](apps/workflows/src/tasks.ts): workflow definitions: gradeAnswer and buildLesson flows, generateCards, recordFacts, dbPing tasks
+- [apps/workflows/src/agent.ts](apps/workflows/src/agent.ts): the lesson agent: a model-in-a-loop with tools getWeakSpots, lookupCorpus, webSearch; each turn is a flow step
 - [apps/workflows/src/providers/](apps/workflows/src/providers/index.ts): fake, Gemini, OpenAI and Groq graders, daily spend guard
 - [packages/fold/src/](packages/fold/src/index.ts): pure reducers: mastery, spacing, scheduler, session, round planning
 - [packages/db/migrations/](packages/db/migrations): plain SQL; ledger tables refuse UPDATE and TRUNCATE

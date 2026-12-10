@@ -98,6 +98,7 @@ Not wired up yet: Deepgram (own API shape; worth adding if the fixture test show
 | `TRANSCRIBE_MODEL` | `gpt-transcribe` (OpenAI), `whisper-large-v3-turbo` (Groq) | |
 | `GRADE_MODEL` | `gpt-5-nano` (OpenAI); required for Groq | |
 | `AI_MAX_OUTPUT_TOKENS` | `1200` | Hard cap per model call |
+| `AI_LESSON_MAX_OUTPUT_TOKENS` | `2400` | Cap per lesson-agent turn (the last turn writes the whole lesson). Searches are billed at a pessimistic $0.035 each. |
 | `AI_MAX_AUDIO_BYTES` | `1000000` | Clips above this are refused before any call (≈ 30 s of browser audio) |
 | `AI_DAILY_BUDGET_USD` | `1` | Total spend per UTC day across all users; `0` turns real grading off |
 

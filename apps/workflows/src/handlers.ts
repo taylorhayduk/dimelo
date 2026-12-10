@@ -2,12 +2,13 @@
 // and tests call them directly with a pool pointed at a throwaway database.
 import type pg from "pg";
 import {
-  appendFacts, getAttempt, getAttemptAudio, getRound, insertCards, listCards, markFailed, markGraded, setTranscript,
+  appendFacts, getAttempt, getAttemptAudio, getLesson, getRound, insertCards, listCards, listFacts, markFailed, markGraded, saveLessonResult, setTranscript,
   type AttemptCard, type FactInput,
 } from "@dimelo/db";
 import { cardRecord, corpora, corpusOf, validateFact, wordCard } from "@dimelo/corpus";
 import type { Grade, Providers } from "./providers/index.js";
-import type { CardSpec } from "@dimelo/fold";
+import { weakSpots, type CardSpec } from "@dimelo/fold";
+import { runLessonAgent, type LessonModel, type Step, type ToolDeps, type WebSearch } from "./agent.js";
 
 export async function dbPing(db: pg.Pool) {
   const host = new URL(process.env.DATABASE_URL ?? "postgres://unset").hostname;
@@ -184,4 +185,32 @@ export async function recordGrade(db: pg.Pool, attemptId: string, grade: Grade &
 /** When a step fails for good: the UI stops waiting and says so. */
 export async function failAttempt(db: pg.Pool, attemptId: string, error: string): Promise<void> {
   await markFailed(db, attemptId, error);
+}
+
+/**
+ * Build one lesson with the agent. `step` records each model turn and tool call
+ * when this runs inside the buildLesson flow. A lesson that already has a result
+ * is left alone, so a replayed run writes nothing.
+ */
+export async function buildLesson(
+  db: pg.Pool,
+  agent: { model: LessonModel; search: WebSearch },
+  lessonId: string,
+  step?: Step,
+): Promise<{ lessonId: string; done: boolean; model: string; steps: number; error?: string }> {
+  const lesson = await getLesson(db, lessonId);
+  if (!lesson) throw new Error(`Lesson ${lessonId} not found.`);
+  if (lesson.status !== "writing") return { lessonId, done: lesson.status === "done", model: lesson.model ?? agent.model.name, steps: lesson.trace.length };
+  const deps: ToolDeps = {
+    weakSpots: async (limit) => weakSpots(await listFacts(db, lesson.userId), limit),
+    search: agent.search,
+  };
+  const out = await runLessonAgent(agent.model, deps, { step });
+  await saveLessonResult(db, { lessonId, markdown: out.markdown, trace: out.trace, model: out.model });
+  return { lessonId, done: true, model: out.model, steps: out.trace.length };
+}
+
+/** Record why a lesson couldn't be written, so the page stops waiting. */
+export async function failLesson(db: pg.Pool, lessonId: string, model: string, error: string): Promise<void> {
+  await saveLessonResult(db, { lessonId, error: error.slice(0, 500), trace: [], model });
 }

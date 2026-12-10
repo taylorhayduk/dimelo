@@ -36,7 +36,7 @@ export function priceOf(model: string): Price {
 
 export type Usage = {
   attemptId?: string;
-  purpose: "transcribe" | "grade" | "listen" | "write";
+  purpose: "transcribe" | "grade" | "listen" | "write" | "lesson" | "search";
   provider: string;
   model: string;
   /** Text input tokens (not counting audio). */
@@ -45,7 +45,12 @@ export type Usage = {
   /** Output tokens, including any thinking/reasoning tokens. */
   outputTokens?: number;
   audioSeconds?: number;
+  /** Google Search grounding queries billed on this call. */
+  searches?: number;
 };
+
+/** Per grounded search query. Google's list price is lower; priced high on purpose, like UNKNOWN. */
+export const SEARCH_USD = 0.035;
 
 export function costOf(u: Usage): number {
   const p = priceOf(u.model);
@@ -53,6 +58,7 @@ export function costOf(u: Usage): number {
   usd += ((u.inputTokens ?? 0) * (p.inputPerM ?? 0)) / 1e6;
   usd += ((u.audioTokens ?? 0) * (p.audioInputPerM ?? p.inputPerM ?? 0)) / 1e6;
   usd += ((u.outputTokens ?? 0) * (p.outputPerM ?? 0)) / 1e6;
+  usd += (u.searches ?? 0) * SEARCH_USD;
   if (p.perMinute && u.audioSeconds !== undefined) usd += (Math.max(u.audioSeconds, p.minSeconds ?? 0) / 60) * p.perMinute;
   return usd;
 }

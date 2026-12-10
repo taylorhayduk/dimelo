@@ -125,3 +125,4 @@ export { migrate } from "./migrate.js";
 export { explainConnectionError } from "./diagnose.js";
 export * from "./attempts.js";
 export * from "./rounds.js";
+export * from "./lessons.js";

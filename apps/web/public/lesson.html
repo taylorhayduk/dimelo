@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson · Dímelo</title>
+  <link rel="stylesheet" href="/app.css" />
+  <style>
+    /* A lesson the agent wrote from your weak spots, and the steps it took to write it. */
+    .wrap { max-width: 680px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 18px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header nav { display: flex; gap: 14px; font-size: 14px; }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: grid; gap: 14px; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .status { font-size: 14px; color: var(--muted); }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .3; } }
+    @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+    .steps li { display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: baseline; }
+    .steps .turn { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .steps code { font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+    .steps .out { color: var(--muted); }
+
+    .lesson h1 { font-size: 24px; }
+    .lesson h2 { font-size: 18px; margin: 18px 0 4px; }
+    .lesson h3 { font-size: 16px; margin: 14px 0 4px; }
+    .lesson p, .lesson ul { margin: 6px 0; }
+    .lesson ul { padding-left: 20px; }
+    .lesson code { background: var(--bg); border-radius: 4px; padding: 0 4px; }
+    .lesson a { color: var(--brand); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Spanish</div>
+      <h1>Your lesson</h1>
+    </div>
+    <nav><a href="/practice">Practice</a><a href="/progress">Progress</a></nav>
+  </header>
+
+  <section class="panel">
+    <p class="muted small">An agent reads your graded answers, looks up what you keep missing, searches the web if it helps, and writes a short lesson. It runs as a Render Workflows flow: every model turn and tool call is a step with its own retries.</p>
+    <div class="row">
+      <button class="primary" type="button" id="build">Build me a lesson</button>
+      <span class="status" id="status" aria-live="polite"></span>
+    </div>
+    <p class="error" id="error" role="alert" hidden></p>
+  </section>
+
+  <section class="panel" id="stepsPanel" hidden>
+    <h2 style="margin:0;font-size:16px">What the agent did</h2>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <article class="panel lesson" id="lesson" hidden></article>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+if (!(await fetch("/api/me")).ok) location.replace("/login");
+
+let timer = null;
+
+async function load(lesson) {
+  clearTimeout(timer);
+  if (!lesson) { $("status").textContent = "No lesson yet."; return; }
+  render(lesson);
+  if (lesson.status === "writing") timer = setTimeout(async () => load(await (await fetch(`/api/lessons/${lesson.id}`)).json()), 1500);
+}
+
+function render(l) {
+  const writing = l.status === "writing";
+  $("build").disabled = writing;
+  $("status").innerHTML = writing ? '<span class="dot"></span>The agent is working…'
+    : l.status === "done" ? `Written by ${esc(l.model ?? "")}, ${new Date(l.finishedAt).toLocaleString()}` : "";
+  $("error").hidden = l.status !== "failed";
+  $("error").textContent = l.status === "failed" ? `The agent couldn't finish: ${l.error}` : "";
+  $("stepsPanel").hidden = !l.trace.length;
+  $("steps").innerHTML = l.trace.map((s) => `<li><span class="turn">Turn ${s.turn}</span><span><code>${esc(s.tool)}(${esc(argText(s.args))})</code> <span class="out">→ ${esc(s.summary)}</span></span></li>`).join("");
+  $("lesson").hidden = !l.markdown;
+  $("lesson").innerHTML = l.markdown ? markdown(l.markdown) : "";
+}
+
+function argText(args) {
+  return Object.entries(args ?? {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.length}]` : typeof v === "string" ? `"${v}"` : v}`).join(", ");
+}
+
+// ---- markdown, safely: everything is escaped first, then a small subset is formatted.
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/\*([^*]+)\*/g, "<i>$1</i>")
+    .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+function markdown(md) {
+  const out = [];
+  let list = null, para = [];
+  const flush = () => {
+    if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; }
+    if (list) { out.push(`<ul>${list.map((li) => `<li>${inline(li)}</li>`).join("")}</ul>`); list = null; }
+  };
+  for (const line of md.split("\n")) {
+    const h = line.match(/^(#{1,3})\s+(.*)$/);
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); }
+    else if (li) { if (para.length) flush(); (list ??= []).push(li[1]); }
+    else if (!line.trim()) flush();
+    else { if (list) flush(); para.push(line.trim()); }
+  }
+  flush();
+  return out.join("\n");
+}
+
+$("build").onclick = async () => {
+  $("build").disabled = true;
+  $("error").hidden = true;
+  const r = await fetch("/api/lessons", { method: "POST" });
+  const body = await r.json();
+  if (!r.ok) { $("build").disabled = false; $("error").hidden = false; $("error").textContent = body.error ?? "Couldn't start the agent."; return; }
+  load(body);
+};
+
+load(await (await fetch("/api/lessons/latest")).json());
+</script>
+</body>
+</html>

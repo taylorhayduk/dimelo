@@ -17,6 +17,7 @@ Use this as a starting point for any app where a person acts fast and an AI chec
 - **Results as they finish.** The page polls each pending attempt and flips its chip to ✓ or ✗, in whatever order runs complete.
 - **An append-only ledger.** Postgres keeps one immutable fact per attempt and item. Triggers refuse `UPDATE` and `TRUNCATE`.
 - **"What to study next" is a pure fold.** A deterministic reducer replays the ledger into per-item state, and a scheduler ranks due items. Both are pure modules in `packages/fold` with unit tests: the state rebuilds from the ledger alone.
+- **An agent that writes your lesson.** A `buildLesson` flow runs a model in a loop with three tools (your weak spots from the ledger, corpus lookups, web search). It decides what to call and when it's done, then writes a markdown lesson. Each model turn and tool call is a recorded step with retries.
 - **Swappable AI with a spend guard.** `AI_PROVIDER` picks fake, Gemini, OpenAI or Groq. Every paid call checks a daily budget in Postgres and a per-call token cap.
 
 ## Architecture
@@ -47,7 +48,7 @@ flowchart LR
 | Service | Type | What it does | Plan in `render.yaml` |
 | --- | --- | --- | --- |
 | `dimelo-web` | Web service (Node) | Pages, API, auth, starts workflow runs | `free` (or `0.5c-512mb`, $7/mo) |
-| `dimelo-workflows` | Workflow | `gradeAnswer` flow, `generateCards` task | per-second compute, a few cents a month at demo use |
+| `dimelo-workflows` | Workflow | `gradeAnswer` and `buildLesson` flows, `generateCards` task | per-second compute, a few cents a month at demo use |
 | `dimelo-db` | Render Postgres | Attempts, append-only ledger, rounds, cards, AI spend | `free` (or `0.1c-256mb`, $6/mo) |
 | `dimelo-docs` | Static site | Step-by-step tutorial, build log and friction log | free |
 | `dimelo-writeup` | Static site | "How I built Dímelo on Render", the story and architecture ([`apps/writeup`](apps/writeup)) | free |

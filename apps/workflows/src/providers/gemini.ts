@@ -7,6 +7,7 @@ import { baseMime, request, type Fetch } from "./http.js";
 import { GRADE_INSTRUCTIONS, gradeRequest, gradeSchema, GraderOutputError, LISTEN_AND_GRADE_INSTRUCTIONS, parseGrade, TRANSCRIBE_INSTRUCTIONS } from "./prompt.js";
 import { checkClip, type Limits, type SpendGuard, type Usage } from "./spend.js";
 import type { AudioGrader, Grade, Grader, Transcriber } from "./types.js";
+import type { AgentMessage, LessonModel, WebSearch } from "../agent.js";
 import { parseCards, writeInBatches, writeRequest, writeSchema, WRITE_INSTRUCTIONS, type CardWriter } from "./cards.js";
 
 export type GeminiConfig = {
@@ -123,6 +124,89 @@ export function geminiCardWriter(cfg: GeminiConfig): CardWriter {
         const text = await generate(cfg, { purpose: "write", system: WRITE_INSTRUCTIONS, parts: [{ text: writeRequest(batch, opts.learnerLevel) }], schema: writeSchema(batch) });
         return parseCards(text, batch);
       });
+    },
+  };
+}
+
+// ---- the lesson agent: function calling and Google Search grounding ----------
+// Docs: https://ai.google.dev/gemini-api/docs/function-calling and
+// https://ai.google.dev/gemini-api/docs/google-search
+
+type Content = { role: "user" | "model"; parts: Record<string, unknown>[] };
+type AgentReply = GeminiReply & {
+  candidates?: { content?: Content; finishReason?: string; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[]; webSearchQueries?: string[] } }[];
+};
+
+/** One raw generateContent call under the spend guard. The agent's turns and searches use it. */
+async function callGemini(cfg: GeminiConfig, purpose: Usage["purpose"], body: Record<string, unknown>, maxOutputTokens: number): Promise<AgentReply> {
+  await cfg.guard.check();
+  const generationConfig: Record<string, unknown> = { maxOutputTokens };
+  if (cfg.model.startsWith("gemini-3")) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+  const base = (cfg.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/$/, "");
+  const reply = (await request("Gemini", `${base}/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+    headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
+    body: JSON.stringify({ ...body, generationConfig }),
+  }, { fetch: cfg.fetch })) as AgentReply;
+  const u = reply.usageMetadata ?? {};
+  const searches = reply.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length ?? 0;
+  await cfg.guard.record({
+    purpose, provider: "gemini", model: cfg.model, inputTokens: u.promptTokenCount ?? 0,
+    outputTokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), searches,
+  });
+  if (reply.promptFeedback?.blockReason) throw new GraderOutputError(`Gemini blocked the request (${reply.promptFeedback.blockReason}).`);
+  const finish = reply.candidates?.[0]?.finishReason;
+  if (finish === "MAX_TOKENS") throw new GraderOutputError(`Gemini hit the ${maxOutputTokens}-token cap (AI_LESSON_MAX_OUTPUT_TOKENS).`);
+  if (finish && finish !== "STOP") throw new GraderOutputError(`Gemini stopped early (${finish}).`);
+  return reply;
+}
+
+/** Our provider-neutral messages as Gemini contents. Model turns go back verbatim (thought signatures). */
+export function toGeminiContents(messages: AgentMessage[]): Content[] {
+  return messages.map((m): Content => {
+    if (m.role === "user") return { role: "user", parts: [{ text: m.text }] };
+    if (m.role === "tool") return { role: "user", parts: m.results.map((r) => ({ functionResponse: { name: r.name, response: { result: r.response } } })) };
+    if (m.raw) return m.raw as Content;
+    return { role: "model", parts: [...(m.text ? [{ text: m.text }] : []), ...(m.calls ?? []).map((c) => ({ functionCall: { name: c.name, args: c.args } }))] };
+  });
+}
+
+/** The lesson agent's model: Gemini with function calling. Tools go off on the final turn. */
+export function geminiLessonModel(cfg: GeminiConfig, maxOutputTokens: number): LessonModel {
+  return {
+    name: cfg.model,
+    async next({ system, messages, tools, final }) {
+      const reply = await callGemini(cfg, "lesson", {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: toGeminiContents(messages),
+        tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters })) }],
+        toolConfig: { functionCallingConfig: { mode: final ? "NONE" : "AUTO" } },
+      }, maxOutputTokens);
+      const content = reply.candidates?.[0]?.content ?? { role: "model", parts: [] };
+      const parts = content.parts as { text?: string; thought?: boolean; functionCall?: { name: string; args?: Record<string, unknown> } }[];
+      const calls = parts.filter((p) => p.functionCall).map((p) => ({ name: p.functionCall!.name, args: p.functionCall!.args ?? {} }));
+      const text = parts.filter((p) => p.text && !p.thought).map((p) => p.text).join("");
+      return { text: text || undefined, calls: calls.length ? calls : undefined, raw: { role: "model", parts: content.parts } };
+    },
+  };
+}
+
+/** webSearch for the agent: one Gemini call grounded with Google Search. */
+export function geminiSearch(cfg: GeminiConfig): WebSearch {
+  return {
+    async search(query) {
+      const reply = await callGemini(cfg, "search", {
+        systemInstruction: { parts: [{ text: "Answer in at most 120 words of plain English, for a Spanish tutor writing a short lesson. Include one real example sentence in Spanish with its English if you can." }] },
+        contents: [{ role: "user", parts: [{ text: query }] }],
+        tools: [{ google_search: {} }],
+      }, 1024);
+      const cand = reply.candidates?.[0];
+      const summary = ((cand?.content?.parts ?? []) as { text?: string; thought?: boolean }[]).filter((p) => p.text && !p.thought).map((p) => p.text).join("").trim();
+      const seen = new Set<string>();
+      const sources = (cand?.groundingMetadata?.groundingChunks ?? [])
+        .map((c) => ({ title: c.web?.title ?? "", url: c.web?.uri ?? "" }))
+        .filter((s) => /^https:\/\//.test(s.url) && !seen.has(s.url) && seen.add(s.url))
+        .slice(0, 4);
+      return { summary: summary.slice(0, 1200), sources };
     },
   };
 }

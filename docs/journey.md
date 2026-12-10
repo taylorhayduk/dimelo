@@ -401,3 +401,17 @@ Not verified live yet: the Gemini writer is tested against recorded replies only
 ### Follow-up: speak, Space, next
 
 Taylor missed the placement's rhythm on the practice page: say it, press Space, and the next card is already up. Practice had moved to hold-to-talk, which makes you think about the button. Now speaking is the default and works like the placement. The mic stays open while a test card is up, Space (or Enter, or the Next button) closes that card's clip and shows the next card at once, and the clip uploads and grades in the background. Correction cards don't record, and Space there means Got it. Typing is still one click away, and the choice is remembered.
+
+## 2026-12-10: An agent that writes your lesson
+
+Grading is a pipeline: transcribe, then grade, then save, in that order every time. The model never decides what happens next. So I added one piece of real agent work, small enough to finish in an afternoon: **buildLesson**, a Render Workflows flow where a model in a loop chooses its own tools and writes a short lesson on what you keep getting wrong.
+
+- **Three tools.** `getWeakSpots` folds your ledger into the items you keep missing (`weakSpots` in `packages/fold`, pure and tested like the rest of the fold). It's bound to your user id on the server, so the model can't ask about anyone else. `lookupCorpus` returns a word's meanings and gender or a grammar point's rule and examples. `webSearch` runs one Gemini call grounded with Google Search, at most twice per lesson.
+- **The model decides.** Each turn it either calls tools or answers with the lesson. It gets six turns, and on the last one tools are switched off (`functionCallingConfig: NONE`), so it always ends with a lesson. In the first live run Gemini called `getWeakSpots`, then `lookupCorpus` on three items, decided it didn't need a search, and wrote the lesson. That cost $0.0016.
+- **Every turn is a step.** Each model call and each tool call is its own `ctx.step` with retries, so a run that fails on turn 4 resumes at turn 4 and doesn't pay again for turns 1 to 3. Gemini 3 sends thought signatures with its function calls, so model turns are kept verbatim in the step results and sent back unchanged.
+- **Markdown only.** The lesson is stored as markdown in `lesson_results` (append-only, one result per lesson) and rendered on `/lesson`, where everything is escaped first and only headings, lists, bold, italics and https links are formatted. The page also shows the trace: which tool the agent called on which turn, and what came back.
+- **Keyless.** With `AI_PROVIDER=fake`, a scripted agent runs the same loop (weak spots, then lookups, then one search, then writing) and reads the real tool results, so a fresh fork shows a real trace and a lesson built from your own answers.
+
+**What broke.** The grounded search came back with HTTP 429 (no search quota on my free-tier key), and the step's retries would have failed the whole lesson. Search is optional, so a failed search now goes back to the model as a tool error ("Web search failed... write the lesson without it") and the lesson still gets written.
+
+<Screenshot name="lesson-agent" caption="The lesson agent's trace and the lesson it wrote" />

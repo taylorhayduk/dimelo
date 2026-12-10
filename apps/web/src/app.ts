@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import {
-  countAttempts, createAttempt, createRound, getCard, getRound, insertCards, listCards, markCorrectionSeen, resetRounds, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
+  countAttempts, createAttempt, createLesson, createRound, getLesson, latestLesson, getCard, getRound, insertCards, listCards, markCorrectionSeen, resetRounds, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
   resetFacts, type Attempt, type AttemptCard, type FactInput, type StoredCard,
 } from "@dimelo/db";
 import {
@@ -330,6 +330,30 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow, ro
     res.json({ ...placementLevel(tallies as LevelTally[]), counts, done: counts.pending === 0 });
   });
 
+  // The lesson agent. POST starts a buildLesson flow with the lesson id only and
+  // returns at once; the page polls GET until the agent has written it.
+  app.post("/api/lessons", requireUser, async (req, res) => {
+    const userId = (req as Authed).user.id;
+    const latest = await latestLesson(pool, userId);
+    if (latest?.status === "writing" && Date.now() - new Date(latest.createdAt).getTime() < 5 * 60_000) {
+      return void res.status(202).json(lessonView(latest)); // one at a time
+    }
+    const lesson = await createLesson(pool, userId);
+    await startFlow("buildLesson", [lesson.id], { idempotencyKey: lesson.id });
+    res.status(202).json(lessonView(lesson));
+  });
+
+  app.get("/api/lessons/latest", requireUser, async (req, res) => {
+    const lesson = await latestLesson(pool, (req as Authed).user.id);
+    res.json(lesson ? lessonView(lesson) : null);
+  });
+
+  app.get("/api/lessons/:id", requireUser, async (req, res) => {
+    const lesson = await getLesson(pool, String(req.params.id), (req as Authed).user.id);
+    if (!lesson) return void res.status(404).json({ error: "No such lesson." });
+    res.json(lessonView(lesson));
+  });
+
   // Round trip web -> workflow run -> Postgres -> web. Used to check connectivity.
   app.get("/api/workflows/ping", async (_req, res) => {
     const run = await startTask("dbPing", []);
@@ -434,4 +458,9 @@ function corpusCard(cardId: string): { kind: "placement" | "practice"; cardId: s
     kind: "practice", cardId,
     card: { prompt: prompt.prompt, reference: prompt.answer, level: item.level, items: [{ itemId: cardId, skill, expect: normalizeAnswer(prompt.answer) }] },
   };
+}
+
+/** What the lesson page needs; the user id stays on the server. */
+function lessonView(l: { id: string; status: string; markdown: string | null; error: string | null; trace: unknown[]; model: string | null; createdAt: Date; finishedAt: Date | null }) {
+  return { id: l.id, status: l.status, markdown: l.markdown, error: l.error, trace: l.trace, model: l.model, createdAt: l.createdAt, finishedAt: l.finishedAt };
 }

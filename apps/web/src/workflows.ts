@@ -46,7 +46,7 @@ export async function startFlow(name: string, args: unknown[], opts: { idempoten
 }
 
 /** Flows and the task that stands in for each under `render workflows dev`. */
-const LOCAL_TWINS: Record<string, string> = { gradeAnswer: "gradeAnswerLocal" };
+const LOCAL_TWINS: Record<string, string> = { gradeAnswer: "gradeAnswerLocal", buildLesson: "buildLessonLocal" };
 
 async function withBackoff<T>(start: () => Promise<T>, attempts: number): Promise<T> {
   for (let i = 0; ; i++) {

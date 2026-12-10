@@ -8,7 +8,8 @@
 //   AI_PROVIDER=gemini-audio  one Gemini call per spoken answer: audio in, grade out
 //   AI_PROVIDER=custom        TRANSCRIBE_PROVIDER + GRADE_PROVIDER, mixed freely
 import { fakeProviders } from "./fake.js";
-import { geminiAudioGrader, geminiCardWriter, geminiGrader, geminiTranscriber, type GeminiConfig } from "./gemini.js";
+import { geminiAudioGrader, geminiCardWriter, geminiGrader, geminiLessonModel, geminiSearch, geminiTranscriber, type GeminiConfig } from "./gemini.js";
+import { fakeLessonModel, fakeSearch, type LessonModel, type WebSearch } from "../agent.js";
 import type { CardWriter } from "./cards.js";
 import type { Fetch } from "./http.js";
 import { GROQ_BASE, OPENAI_BASE, openaiCardWriter, openaiGrader, openaiTranscriber } from "./openai.js";
@@ -93,4 +94,24 @@ export function providersFromEnv(env: NodeJS.ProcessEnv = process.env, deps: Pro
   }
 
   return mode === "gemini-audio" ? { transcriber, grader, writer, audioGrader: geminiAudioGrader(gemini()) } : { transcriber, grader, writer };
+}
+
+/**
+ * The lesson agent's model and search. Gemini only (function calling plus Google
+ * Search grounding behind one key); keyless, a scripted agent and no web.
+ * AI_LESSON_MAX_OUTPUT_TOKENS caps each turn (default 2400: the final turn writes
+ * the whole lesson, which is longer than a grade).
+ */
+export function lessonAgentFromEnv(env: NodeJS.ProcessEnv = process.env, deps: ProviderDeps = {}): { model: LessonModel; search: WebSearch } {
+  const mode = env.AI_PROVIDER?.trim() || "fake";
+  if (mode === "fake") return { model: fakeLessonModel(), search: fakeSearch };
+  if (!deps.guard) throw new ProviderConfigError("Real AI providers need a spend guard (internal error: pass deps.guard).");
+  const apiKey = env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new ProviderConfigError(`The lesson agent uses Gemini: set GEMINI_API_KEY on the workflow service, or use AI_PROVIDER=fake.`);
+  const cfg: GeminiConfig = {
+    apiKey, model: env.GEMINI_MODEL?.trim() || DEFAULT_MODELS.gemini, baseUrl: env.GEMINI_BASE_URL,
+    guard: deps.guard, limits: limitsFromEnv(env), fetch: deps.fetch,
+  };
+  const n = Number(env.AI_LESSON_MAX_OUTPUT_TOKENS);
+  return { model: geminiLessonModel(cfg, Number.isInteger(n) && n > 0 ? n : 2400), search: geminiSearch(cfg) };
 }

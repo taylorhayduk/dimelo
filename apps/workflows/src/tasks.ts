@@ -1,7 +1,8 @@
 import { flow, StepError, task, type FlowContext, type Retry, type TaskContext } from "@renderinc/sdk/workflows";
 import { createPool, type FactInput } from "@dimelo/db";
 import * as handlers from "./handlers.js";
-import { budgetFromEnv, pgSpendGuard, providersFromEnv, type Providers } from "./providers/index.js";
+import { budgetFromEnv, lessonAgentFromEnv, pgSpendGuard, providersFromEnv, type Providers } from "./providers/index.js";
+import type { Step } from "./agent.js";
 import { inlineFlowContext } from "./inline.js";
 
 // One pool per task process, created lazily so importing this file needs no database.
@@ -10,6 +11,8 @@ const db = () => (pool ??= createPool());
 let providers: Providers | undefined;
 // Real providers check and record every paid call against AI_DAILY_BUDGET_USD in Postgres.
 const ai = () => (providers ??= providersFromEnv(process.env, { guard: pgSpendGuard(db(), budgetFromEnv()) }));
+let agent: ReturnType<typeof lessonAgentFromEnv> | undefined;
+const lessonAgent = () => (agent ??= lessonAgentFromEnv(process.env, { guard: pgSpendGuard(db(), budgetFromEnv()) }));
 
 /** Close the task process's pool. Tests call it before dropping their database. */
 export async function closeDb() {
@@ -88,4 +91,37 @@ async function gradeAnswerBody(ctx: FlowContext, attemptId: string) {
     await ctx.step("markFailed", (id: string, msg: string) => handlers.failAttempt(db(), id, msg), [attemptId, err.message], { retry: DB_RETRY });
     return { flowRunId: ctx.metadata.flowRunId, attemptId, failed: true as const, error: err.message };
   }
+}
+
+/**
+ * The lesson agent. Started by the web service with the lesson id only. The model
+ * picks its own tools (weak spots from the ledger, corpus lookups, web search) and
+ * decides when it's done. Every model turn and tool call is its own recorded step
+ * with retries, so a run that fails on turn 4 resumes at turn 4 and doesn't pay
+ * again for turns 1 to 3.
+ */
+export const buildLesson = flow({ name: "buildLesson", timeoutSeconds: 300 }, buildLessonBody);
+
+/** buildLesson as a task, for `render workflows dev` (no flows locally), like gradeAnswerLocal. */
+export const buildLessonLocal = task(
+  { name: "buildLessonLocal", timeoutSeconds: 300 },
+  async function buildLessonLocal(ctx: TaskContext, lessonId: string) {
+    return buildLessonBody(inlineFlowContext(ctx.metadata.taskRunId ?? "local"), lessonId);
+  },
+);
+
+async function buildLessonBody(ctx: FlowContext, lessonId: string) {
+  const step: Step = (name, fn, args) => ctx.step(name, fn, args, { retry: AI_RETRY }) as Promise<never>;
+  try {
+    const out = await handlers.buildLesson(db(), lessonAgent(), lessonId, step);
+    return { flowRunId: ctx.metadata.flowRunId, ...out };
+  } catch (err) {
+    const message = err instanceof StepError ? err.message : (err as Error).message;
+    await ctx.step("saveFailure", (id: string, msg: string) => handlers.failLesson(db(), id, agentName(), msg), [lessonId, message], { retry: DB_RETRY });
+    return { flowRunId: ctx.metadata.flowRunId, lessonId, done: false, error: message };
+  }
+}
+
+function agentName() {
+  try { return lessonAgent().model.name; } catch { return process.env.AI_PROVIDER?.trim() || "fake"; }
 }

@@ -9,3 +9,4 @@ export * from "./spacing.js";
 export * from "./schedule.js";
 export * from "./session.js";
 export * from "./cards.js";
+export * from "./weak.js";
