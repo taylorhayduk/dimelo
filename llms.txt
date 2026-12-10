@@ -1,0 +1,34 @@
+# Dímelo
+
+> A spoken English-to-Spanish trainer and one-click Render template. The web service saves each answer and starts a Render Workflows flow with only the attempt ID; the flow transcribes, grades and appends facts to an append-only Postgres ledger. A pure fold over the ledger decides what to study next. Runs with no AI keys (AI_PROVIDER=fake).
+
+## Deploy and run
+
+- [README](README.md): features, architecture, Deploy to Render button, local setup
+- [render.yaml](render.yaml): Blueprint with web service, workflow service, Postgres, env group and static site
+- [.env.example](.env.example): every environment variable, with defaults
+
+## Code map
+
+- [apps/web/src/app.ts](apps/web/src/app.ts): Express routes (attempts, rounds, progress, health)
+- [apps/web/src/workflows.ts](apps/web/src/workflows.ts): starts tasks and flows via @renderinc/sdk, with 429 backoff and idempotency keys
+- [apps/workflows/src/tasks.ts](apps/workflows/src/tasks.ts): workflow definitions: gradeAnswer flow, generateCards, recordFacts, dbPing tasks
+- [apps/workflows/src/providers/](apps/workflows/src/providers/index.ts): fake, Gemini, OpenAI and Groq graders, daily spend guard
+- [packages/fold/src/](packages/fold/src/index.ts): pure reducers: mastery, spacing, scheduler, session, round planning
+- [packages/db/migrations/](packages/db/migrations): plain SQL; ledger tables refuse UPDATE and TRUNCATE
+- [packages/corpus/](packages/corpus): versioned vocab, grammar and mistake items, validated in code
+
+## Docs
+
+- [Build log](docs/journey.md): chronological record of decisions and fixes
+- [Friction log](docs/friction-log.md): Render Workflows and Blueprint rough edges, as alpha-test reports
+- [Ledger design](docs/ledger-design.md): why facts, not scores
+- [AI providers](docs/providers.md): AI_PROVIDER values, models and budgets
+- [Testing](docs/testing.md): real Postgres per test file, network blocked
+
+## Constraints worth knowing
+
+- Workflow arguments are capped at 4 MB: pass IDs, never audio.
+- `render workflows dev` runs tasks but not flows; locally the web service starts gradeAnswerLocal instead.
+- Root-level run starts can return 429 and are not queued: retry with backoff.
+- The web service needs RENDER_API_KEY (Workflows read + run permissions) to start runs.

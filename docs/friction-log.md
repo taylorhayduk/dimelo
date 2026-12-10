@@ -129,3 +129,59 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Suggested fix:** one line in the SDK README's Flows section linking to the limitation. Better: have the local server run a flow's steps inline (no durability), and have `startFlow` against the local server fail with a clear "flows aren't supported locally yet" message.
 
 **Workaround in this repo:** the flow body is a plain function. `gradeAnswerLocal` is a task that runs that same body through an inline `FlowContext` (`apps/workflows/src/inline.ts`: same step retries, `StepError` on failure, nothing recorded), and `startFlow` in `apps/web/src/workflows.ts` starts the task instead when `RENDER_USE_LOCAL_DEV=true`.
+
+## 8. A Blueprint can't wire its own web service to its own workflow without a user-made API key
+
+- **Area:** Blueprints, Workflows auth
+- **Status:** reproduced (docs and Blueprint spec, 2026-12-10)
+
+**Steps to reproduce**
+
+1. Write one `render.yaml` with a web service and a `type: workflow` service.
+2. Have the web service call `startTask` / `startFlow` with `@renderinc/sdk`.
+3. Look for a way to give the web service a credential from the Blueprint itself, the way `fromDatabase` hands over a connection string.
+
+**Expected:** something like `fromService: { name: my-workflow, type: workflow, property: runToken }`, or an auto-injected, workflow-scoped token, so a one-click template that pairs a web service with its workflow deploys with no manual steps.
+
+**Actual:** the only option is a personal API key with *Workflows: Read* and *Run workflow tasks: Run*, created by hand and entered as a `sync: false` value. Every template that uses Workflows has a manual step that breaks "one click", and that key carries the person's account-wide identity, not just this workflow's.
+
+**Suggested fix:** a Blueprint reference that issues a run-only token scoped to one workflow service. Until then, document the pattern (a `sync: false` `RENDER_API_KEY`, and which permissions it needs) in the Blueprint spec's workflow section.
+
+## 9. Blueprint docs show workflows only in a Python example, with no monorepo or Node guidance
+
+- **Area:** Blueprint spec, Workflows docs
+- **Status:** reproduced (docs, 2026-12-10)
+
+**Steps to reproduce:** look up how to declare a Node workflow that shares packages with a web service in an npm workspaces monorepo.
+
+**Expected:** a Node example, plus a note on whether `rootDir` / `buildFilter` behave the same as for web services.
+
+**Actual:** the only example is `runtime: python` with `pip install`. The spec lists what workflows *don't* support (`plan`, Docker fields, previews) but has no worked Node or monorepo example, so you guess that `buildCommand: npm ci` at the repo root plus `startCommand: npm start -w <workspace>` is right.
+
+**Suggested fix:** add a Node example next to the Python one, and one line saying `buildFilter` applies to workflows.
+
+## 10. Plan names in the docs moved from `starter`/`basic-256mb` to compute IDs, but older guides and agent skills still use the old ones
+
+- **Area:** Blueprint spec, pricing page vs. older docs and agent skills
+- **Status:** docs reproduced (2026-12-10); whether old names still validate is unconfirmed
+
+**Steps to reproduce:** compare the Blueprint spec (`plan: 0.5c-512mb`, Postgres `0.1c-256mb`) with most Blueprint examples online and what coding agents write by default (`plan: starter`, `plan: basic-256mb`).
+
+**Expected:** one naming scheme, or a mapping table from old names to new.
+
+**Actual:** the spec and pricing page use only the new IDs and never mention the old ones, so you can't tell whether `starter` still validates. An agent trained on older examples will write names the current docs never show.
+
+**Suggested fix:** a short "legacy plan names" table on the Blueprint spec page saying whether old names are still accepted.
+
+## 11. `preDeployCommand` isn't available on free web services, so migrations move into the start command
+
+- **Area:** Blueprints, free plan
+- **Status:** reproduced (docs, 2026-12-10)
+
+**Steps to reproduce:** add `preDeployCommand: npm run db:migrate` to a free web service in a template meant to deploy at no cost.
+
+**Expected:** migrations before start on every plan, or a Blueprint warning when the field is ignored.
+
+**Actual:** the spec says the field is for paid services only. A template that wants a free tier has to run migrations in `startCommand` (`npm run db:migrate && npm start`), which runs them on every restart and on every instance.
+
+**Suggested fix:** allow `preDeployCommand` on free services (it runs once per deploy), or have Blueprint validation flag it on a free plan.

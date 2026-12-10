@@ -1,19 +1,75 @@
-# Dímelo
+# Dímelo: a spoken Spanish trainer on Render Workflows
 
-A spoken English-to-Spanish trainer built on [Render Workflows](https://render.com/docs/workflows). You answer out loud, move straight to the next card, and grading happens in the background.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/taylorhayduk/dimelo)
 
-> Work in progress. This is the scaffold: monorepo, schema, auth, and local workflows. The full template README comes later.
+Dímelo drills English → Spanish out loud. You say an answer and go straight to the next card. Transcription and grading run in the background on [Render Workflows](https://render.com/docs/workflows), and each grade lands back in the page the moment it's done, often out of order.
 
-## Repo layout
+It deploys with no AI keys. The default `fake` provider simulates transcripts and grades, with random delays, so you can watch five answers come back in a different order than you gave them.
 
-| Path | What it is | Render service |
-| --- | --- | --- |
-| `apps/web` | Express 5 API and pages, Better Auth (email + password) | Web service |
-| `apps/workflows` | Workflow tasks (`dbPing`, `recordFacts`) | Workflow service |
-| `apps/site` | "How I built this" write-up (VitePress) | Static site |
-| `packages/corpus` | Vocab corpus generated from open frequency and Wiktionary data (no LLM) | – |
-| `packages/db` | SQL migrations and Postgres helpers (the database holds facts, not the corpus) | – |
-| `docs/` | Markdown for the write-up: [build log](docs/journey.md), [friction log](docs/friction-log.md) | – |
+## What you can build
+
+Use this as a starting point for any app where a person acts fast and an AI checks their work later: language drills, interview practice, code katas, flashcards graded by a model. The pattern is the same: save the input, start a durable workflow with an ID, stream the result back.
+
+## Key features
+
+- **Never wait on a model.** The web service saves the attempt and starts a `gradeAnswer` flow with only the attempt ID (workflow arguments are capped at 4 MB). It returns at once.
+- **Durable, retried steps.** The flow runs transcribe → grade → record. Each step retries on its own, and a replay doesn't pay again for a step that already finished.
+- **Results as they finish.** The page polls each pending attempt and flips its chip to ✓ or ✗, in whatever order runs complete.
+- **An append-only ledger.** Postgres keeps one immutable fact per attempt and item. Triggers refuse `UPDATE` and `TRUNCATE`.
+- **"What to study next" is a pure fold.** A deterministic reducer replays the ledger into per-item state, and a scheduler ranks due items. Both are pure modules in `packages/fold` with unit tests: the state rebuilds from the ledger alone.
+- **Swappable AI with a spend guard.** `AI_PROVIDER` picks fake, Gemini, OpenAI or Groq. Every paid call checks a daily budget in Postgres and a per-call token cap.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -- "answer (audio or text)" --> W[Web service<br/>Express + Better Auth]
+  W -- "save attempt" --> DB[(Render Postgres)]
+  W -- "startFlow(attemptId)" --> WF[Workflow service]
+  subgraph WF[Workflow service: dimelo-workflows]
+    direction TB
+    T[transcribe] --> G[grade] --> R[record facts]
+    C[generateCards task]
+  end
+  WF -- "private network" --> DB
+  B -- "poll results" --> W
+  S[Static site<br/>build write-up] -.-> B
+```
+
+## Use cases
+
+- A demo of Render Workflows' flows, step retries and fan-out, small enough to read in an afternoon.
+- A template for "fire and forget" AI grading behind a web app.
+- A reference Blueprint that pairs a web service, a workflow service, Postgres and a static site in one npm workspaces monorepo.
+
+## What's included
+
+| Service | Type | What it does | Plan in `render.yaml` |
+| --- | --- | --- | --- |
+| `dimelo-web` | Web service (Node) | Pages, API, auth, starts workflow runs | `free` (or `0.5c-512mb`, $7/mo) |
+| `dimelo-workflows` | Workflow | `gradeAnswer` flow, `generateCards` task | per-second compute, a few cents a month at demo use |
+| `dimelo-db` | Render Postgres | Attempts, append-only ledger, rounds, cards, AI spend | `free` (or `0.1c-256mb`, $6/mo) |
+| `dimelo-docs` | Static site | The "how I built and deployed this" write-up | free |
+| `dimelo-ai` | Environment group | AI provider, budget and fake-provider settings | – |
+
+## Deploy it
+
+1. Click **Deploy to Render** above (or fork this repo, then **New → Blueprint** in the Render Dashboard).
+2. Render asks for one value, `RENDER_API_KEY`. Create it in **Account Settings → API Keys**. The web service uses it to start workflow runs.
+3. Click **Deploy Blueprint**.
+
+## Next steps
+
+1. **Open the web service URL and sign up.** Expected: the placement round starts and grades appear within a few seconds.
+2. **Answer five cards quickly.** Expected: the pending chips flip to ✓/✗ out of order. In the Dashboard, the workflow service shows five `gradeAnswer` runs, each with three steps.
+3. **Switch to real grading.** Set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` in the `dimelo-ai` group ([docs/providers.md](docs/providers.md)). Expected: real transcripts, capped by `AI_DAILY_BUDGET_USD`.
+4. **Add a nightly deck.** Workflows have no built-in schedule, so add a Cron Job that calls `generateCards`. Not included yet.
+
+## Learn more
+
+- [Build log](docs/journey.md): what was built, in what order, and what broke.
+- [Friction log](docs/friction-log.md): rough edges in Render Workflows and Blueprints, written as alpha-test reports.
+- [`llms.txt`](llms.txt): a map of the repo for coding agents.
 
 ## Run it locally
 
@@ -43,7 +99,7 @@ npm run dev:web           # terminal 2: http://localhost:3000
 
 The dev Postgres listens on host port **54329**, not 5432, so it won't collide with a Postgres you already run (Homebrew, Postgres.app). To use another port, set `DIMELO_PG_PORT` in `.env` and change the port in `DATABASE_URL` to match.
 
-Open http://localhost:3000, sign up, and click **Record ✓**. The web service starts a `recordFacts` workflow run, and the run appends the fact to the ledger. **List facts** reads it back. **Workflow → DB ping** checks that a workflow run can reach Postgres.
+Open http://localhost:3000, sign up, and answer a few cards. Locally, `render workflows dev` runs tasks but not flows, so the web service starts `gradeAnswerLocal`, a task that runs the same three steps inline.
 
 ## Run the tests
 
@@ -54,6 +110,6 @@ npm run test:web         # or test:workflows, test:db: one app on its own
 
 Tests use real Postgres (a fresh database per test file), run workflow tasks in-process without Render, fake auth except in one real Better Auth test, and block every network call so they can't spend AI tokens. See [docs/testing.md](docs/testing.md).
 
-## The ledger
+## How the ledger works
 
 `facts` holds one row per (attempt, item, skill) and knows nothing about the language: item ids like `es:vocab:casa:noun`, skills and error tags are validated in code against each corpus's `corpus.json`. It's append-only, enforced in Postgres: `UPDATE` and `TRUNCATE` are refused by a trigger, and `DELETE` only works in a transaction that runs `SET LOCAL dimelo.allow_ledger_delete = 'on'` (the "reset my ledger" path).
