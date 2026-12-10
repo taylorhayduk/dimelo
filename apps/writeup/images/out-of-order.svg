@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" font-family="Inter, -apple-system, Segoe UI, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Five answers, five workflow runs, finishing out of order</title>
+  <desc id="d">Five answers are spoken about a second apart. Each starts its own gradeAnswer run. The runs take different amounts of time, so grades land in the order 2, 1, 4, 3, 5 while the learner keeps going.</desc>
+  <rect width="960" height="360" rx="18" fill="#faf9ff"/>
+  <text x="30" y="40" font-size="15" font-weight="700" fill="#1d1b2e">Five answers in five seconds. The grades land whenever they're ready.</text>
+
+  <!-- axis -->
+  <g font-size="12" fill="#8b8aa0">
+    <line x1="190" y1="300" x2="930" y2="300" stroke="#d9d6ea"/>
+    <text x="190" y="322">0 s</text><text x="338" y="322">2 s</text><text x="486" y="322">4 s</text><text x="634" y="322">6 s</text><text x="782" y="322">8 s</text>
+  </g>
+
+  <!-- rows: x = 190 + 74*sec -->
+  <g font-size="14">
+    <text x="30" y="88" fill="#1d1b2e">“the house”</text>
+    <text x="30" y="134" fill="#1d1b2e">“I want”</text>
+    <text x="30" y="180" fill="#1d1b2e">“the red car”</text>
+    <text x="30" y="226" fill="#1d1b2e">“we were”</text>
+    <text x="30" y="272" fill="#1d1b2e">“the window”</text>
+  </g>
+
+  <g>
+    <!-- answer dots -->
+    <circle cx="190" cy="83" r="7" fill="#1d1b2e"/>
+    <circle cx="264" cy="129" r="7" fill="#1d1b2e"/>
+    <circle cx="338" cy="175" r="7" fill="#1d1b2e"/>
+    <circle cx="412" cy="221" r="7" fill="#1d1b2e"/>
+    <circle cx="486" cy="267" r="7" fill="#1d1b2e"/>
+    <!-- runs -->
+    <rect x="197" y="75" width="296" height="16" rx="8" fill="#efe9ff"/>
+    <rect x="271" y="121" width="148" height="16" rx="8" fill="#efe9ff"/>
+    <rect x="345" y="167" width="440" height="16" rx="8" fill="#efe9ff"/>
+    <rect x="419" y="213" width="200" height="16" rx="8" fill="#efe9ff"/>
+    <rect x="493" y="259" width="380" height="16" rx="8" fill="#efe9ff"/>
+  </g>
+  <!-- grades -->
+  <g font-size="13" font-weight="700">
+    <circle cx="502" cy="83" r="13" fill="#2e8a6e"/><text x="502" y="88" text-anchor="middle" fill="#fff">✓</text><text x="522" y="88" fill="#2e8a6e">2nd</text>
+    <circle cx="428" cy="129" r="13" fill="#2e8a6e"/><text x="428" y="134" text-anchor="middle" fill="#fff">✓</text><text x="448" y="134" fill="#2e8a6e">1st</text>
+    <circle cx="794" cy="175" r="13" fill="#d94f3d"/><text x="794" y="180" text-anchor="middle" fill="#fff">✗</text><text x="814" y="180" fill="#d94f3d">4th · “rojo” → roja</text>
+    <circle cx="628" cy="221" r="13" fill="#2e8a6e"/><text x="628" y="226" text-anchor="middle" fill="#fff">✓</text><text x="648" y="226" fill="#2e8a6e">3rd</text>
+    <circle cx="882" cy="267" r="13" fill="#2e8a6e"/><text x="882" y="272" text-anchor="middle" fill="#fff">✓</text><text x="902" y="272" fill="#2e8a6e">5th</text>
+  </g>
+  <g font-size="12" fill="#5b5b72">
+    <circle cx="198" cy="346" r="6" fill="#1d1b2e"/><text x="210" y="350">you press Space</text>
+    <rect x="330" y="340" width="28" height="12" rx="6" fill="#efe9ff"/><text x="366" y="350">gradeAnswer run (transcribe → grade → record)</text>
+  </g>
+</svg>

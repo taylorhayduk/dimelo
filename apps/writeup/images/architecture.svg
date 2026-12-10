@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" font-family="Inter, -apple-system, Segoe UI, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Dímelo architecture on Render</title>
+  <desc id="d">The browser sends an answer to the web service, which saves an attempt in Postgres and starts a gradeAnswer flow on the workflow service with only the attempt ID. The flow transcribes, grades and records facts back into Postgres over the private network. The browser polls the web service for results.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5b5b72"/></marker>
+    <filter id="s" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity=".12"/></filter>
+  </defs>
+  <rect width="960" height="440" rx="18" fill="#faf9ff"/>
+
+  <!-- Browser -->
+  <g filter="url(#s)"><rect x="30" y="160" width="170" height="110" rx="14" fill="#fff" stroke="#d9d6ea"/></g>
+  <text x="115" y="200" text-anchor="middle" font-size="26">🎙️</text>
+  <text x="115" y="232" text-anchor="middle" font-size="17" font-weight="700" fill="#1d1b2e">Browser</text>
+  <text x="115" y="253" text-anchor="middle" font-size="13" fill="#5b5b72">say it · Space · next</text>
+
+  <!-- Web -->
+  <g filter="url(#s)"><rect x="290" y="150" width="190" height="130" rx="14" fill="#fff" stroke="#8a63ff" stroke-width="2"/></g>
+  <text x="385" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#8a63ff" letter-spacing="1">WEB SERVICE</text>
+  <text x="385" y="212" text-anchor="middle" font-size="18" font-weight="700" fill="#1d1b2e">dimelo-web</text>
+  <text x="385" y="236" text-anchor="middle" font-size="13" fill="#5b5b72">Express + Better Auth</text>
+  <text x="385" y="256" text-anchor="middle" font-size="13" fill="#5b5b72">saves, starts, returns</text>
+
+  <!-- Workflows -->
+  <g filter="url(#s)"><rect x="560" y="30" width="370" height="170" rx="14" fill="#fff" stroke="#8a63ff" stroke-width="2"/></g>
+  <text x="745" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#8a63ff" letter-spacing="1">RENDER WORKFLOWS · dimelo-workflows</text>
+  <text x="745" y="86" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1b2e">gradeAnswer flow</text>
+  <g font-size="14" font-weight="600" text-anchor="middle">
+    <rect x="580" y="104" width="100" height="44" rx="10" fill="#efe9ff"/><text x="630" y="131" fill="#4b2fb8">transcribe</text>
+    <rect x="695" y="104" width="100" height="44" rx="10" fill="#efe9ff"/><text x="745" y="131" fill="#4b2fb8">grade</text>
+    <rect x="810" y="104" width="100" height="44" rx="10" fill="#efe9ff"/><text x="860" y="131" fill="#4b2fb8">record</text>
+  </g>
+  <path d="M680 126h13M795 126h13" stroke="#8a63ff" stroke-width="2" marker-end="url(#a)"/>
+  <text x="745" y="176" text-anchor="middle" font-size="12.5" fill="#5b5b72">each step retries on its own · results persisted</text>
+
+  <!-- Postgres -->
+  <g filter="url(#s)"><rect x="560" y="290" width="370" height="120" rx="14" fill="#fff" stroke="#d9d6ea"/></g>
+  <text x="745" y="322" text-anchor="middle" font-size="12" font-weight="700" fill="#2e8a6e" letter-spacing="1">RENDER POSTGRES · dimelo-db</text>
+  <text x="745" y="350" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1b2e">attempts  ·  facts (append-only)</text>
+  <text x="745" y="374" text-anchor="middle" font-size="13" fill="#5b5b72">one row per answer, item and skill</text>
+  <text x="745" y="394" text-anchor="middle" font-size="13" fill="#5b5b72">UPDATE and TRUNCATE refused by trigger</text>
+
+  <!-- arrows -->
+  <path d="M200 200H286" stroke="#5b5b72" stroke-width="2" marker-end="url(#a)"/>
+  <text x="243" y="190" text-anchor="middle" font-size="12" fill="#5b5b72">1 · clip</text>
+  <path d="M286 245H200" stroke="#5b5b72" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#a)"/>
+  <text x="243" y="265" text-anchor="middle" font-size="12" fill="#5b5b72">5 · ✓ / ✗</text>
+  <path d="M480 190C520 190 520 115 556 115" fill="none" stroke="#8a63ff" stroke-width="2" marker-end="url(#a)"/>
+  <text x="520" y="102" text-anchor="middle" font-size="12" fill="#4b2fb8" font-weight="600">3 · startFlow(attemptId)</text>
+  <path d="M480 245C520 245 520 340 556 340" fill="none" stroke="#5b5b72" stroke-width="2" marker-end="url(#a)"/>
+  <text x="508" y="320" text-anchor="middle" font-size="12" fill="#5b5b72">2 · save attempt</text>
+  <path d="M860 200V286" stroke="#2e8a6e" stroke-width="2" marker-end="url(#a)"/>
+  <text x="872" y="240" font-size="12" fill="#2e8a6e" font-weight="600">4 · append facts</text>
+  <text x="872" y="256" font-size="12" fill="#2e8a6e">private network</text>
+</svg>

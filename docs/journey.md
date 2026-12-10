@@ -397,3 +397,7 @@ Not verified live yet: the Gemini writer is tested against recorded replies only
 <Screenshot name="first-green-deploy" caption="The first green deploy" />
 <Screenshot name="workflow-runs-out-of-order" caption="Five gradeAnswer runs finishing out of order" />
 <Screenshot name="flow-steps" caption="One gradeAnswer run: transcribe, grade, record" />
+
+### Follow-up: speak, Space, next
+
+Taylor missed the placement's rhythm on the practice page: say it, press Space, and the next card is already up. Practice had moved to hold-to-talk, which makes you think about the button. Now speaking is the default and works like the placement. The mic stays open while a test card is up, Space (or Enter, or the Next button) closes that card's clip and shows the next card at once, and the clip uploads and grades in the background. Correction cards don't record, and Space there means Got it. Typing is still one click away, and the choice is remembered.

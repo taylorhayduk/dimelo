@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" font-family="Inter, -apple-system, Segoe UI, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">One spoken answer becomes several facts</title>
+  <desc id="d">The prompt "I want the red house" is answered "Quiero la casa rojo". The grader writes one fact per item: querer present form correct, casa recall correct, adjective after noun correct, rojo agreement wrong with the gender error tag.</desc>
+  <rect width="960" height="330" rx="18" fill="#faf9ff"/>
+  <!-- card -->
+  <rect x="30" y="40" width="300" height="250" rx="16" fill="#fff" stroke="#d9d6ea"/>
+  <text x="54" y="76" font-size="12" font-weight="700" fill="#8a63ff" letter-spacing="1">SENTENCE CARD</text>
+  <text x="54" y="114" font-size="22" font-weight="700" fill="#1d1b2e">I want the red house.</text>
+  <text x="54" y="160" font-size="13" fill="#5b5b72">You said</text>
+  <text x="54" y="190" font-size="20" fill="#1d1b2e" font-style="italic">“Quiero la casa rojo.”</text>
+  <text x="54" y="240" font-size="13" fill="#5b5b72">One answer. One card.</text>
+  <text x="54" y="260" font-size="13" fill="#5b5b72">Four things you know (or don't).</text>
+
+  <path d="M340 165H392" stroke="#5b5b72" stroke-width="2"/><path d="M392 165l-10-6v12z" fill="#5b5b72"/>
+
+  <!-- facts table -->
+  <rect x="404" y="40" width="526" height="250" rx="16" fill="#fff" stroke="#d9d6ea"/>
+  <text x="428" y="76" font-size="12" font-weight="700" fill="#2e8a6e" letter-spacing="1">FACTS LEDGER · APPEND-ONLY</text>
+  <g font-size="12" fill="#8b8aa0" font-weight="600"><text x="428" y="104">ITEM</text><text x="680" y="104">SKILL</text><text x="800" y="104">RESULT</text></g>
+  <line x1="428" y1="114" x2="906" y2="114" stroke="#eceaf5"/>
+  <g font-size="14" fill="#1d1b2e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <text x="428" y="144">es:vocab:querer:verb</text><text x="680" y="144">form</text>
+    <text x="428" y="182">es:vocab:casa:noun</text><text x="680" y="182">recall</text>
+    <text x="428" y="220">es:grammar:adj-position</text><text x="680" y="220">choice</text>
+    <text x="428" y="258">es:vocab:rojo:adj</text><text x="680" y="258">agreement</text>
+  </g>
+  <g font-size="14" font-weight="700">
+    <text x="800" y="144" fill="#2e8a6e">✓</text>
+    <text x="800" y="182" fill="#2e8a6e">✓</text>
+    <text x="800" y="220" fill="#2e8a6e">✓</text>
+    <text x="800" y="258" fill="#d94f3d">✗ gender</text>
+  </g>
+</svg>
