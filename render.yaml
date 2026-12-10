@@ -99,3 +99,14 @@ services:
       paths:                           # always relative to the repo root
         - apps/site/**
         - docs/**                      # content lives outside rootDir
+
+  # "How I built Dímelo on Render": the write-up, plain HTML. No build step.
+  - type: web
+    runtime: static
+    name: dimelo-writeup
+    rootDir: apps/writeup
+    buildCommand: echo "plain HTML, nothing to build"
+    staticPublishPath: .
+    buildFilter:
+      paths:
+        - apps/writeup/**

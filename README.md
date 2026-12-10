@@ -49,7 +49,8 @@ flowchart LR
 | `dimelo-web` | Web service (Node) | Pages, API, auth, starts workflow runs | `free` (or `0.5c-512mb`, $7/mo) |
 | `dimelo-workflows` | Workflow | `gradeAnswer` flow, `generateCards` task | per-second compute, a few cents a month at demo use |
 | `dimelo-db` | Render Postgres | Attempts, append-only ledger, rounds, cards, AI spend | `free` (or `0.1c-256mb`, $6/mo) |
-| `dimelo-docs` | Static site | The "how I built and deployed this" write-up | free |
+| `dimelo-docs` | Static site | Step-by-step tutorial, build log and friction log | free |
+| `dimelo-writeup` | Static site | "How I built Dímelo on Render", the story and architecture ([`apps/writeup`](apps/writeup)) | free |
 | `dimelo-ai` | Environment group | AI provider, budget and fake-provider settings | – |
 
 ## Deploy it

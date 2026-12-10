@@ -29,7 +29,7 @@
     <rect x="695" y="104" width="100" height="44" rx="10" fill="#efe9ff"/><text x="745" y="131" fill="#4b2fb8">grade</text>
     <rect x="810" y="104" width="100" height="44" rx="10" fill="#efe9ff"/><text x="860" y="131" fill="#4b2fb8">record</text>
   </g>
-  <path d="M680 126h13M795 126h13" stroke="#8a63ff" stroke-width="2" marker-end="url(#a)"/>
+  <path d="M680 126h13" stroke="#8a63ff" stroke-width="2" marker-end="url(#a)"/><path d="M795 126h13" stroke="#8a63ff" stroke-width="2" marker-end="url(#a)"/>
   <text x="745" y="176" text-anchor="middle" font-size="12.5" fill="#5b5b72">each step retries on its own · results persisted</text>
 
   <!-- Postgres -->
@@ -45,10 +45,10 @@
   <path d="M286 245H200" stroke="#5b5b72" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#a)"/>
   <text x="243" y="265" text-anchor="middle" font-size="12" fill="#5b5b72">5 · ✓ / ✗</text>
   <path d="M480 190C520 190 520 115 556 115" fill="none" stroke="#8a63ff" stroke-width="2" marker-end="url(#a)"/>
-  <text x="520" y="102" text-anchor="middle" font-size="12" fill="#4b2fb8" font-weight="600">3 · startFlow(attemptId)</text>
+  <text x="390" y="136" text-anchor="middle" font-size="12" fill="#4b2fb8" font-weight="600">3 · startFlow(attemptId)</text>
   <path d="M480 245C520 245 520 340 556 340" fill="none" stroke="#5b5b72" stroke-width="2" marker-end="url(#a)"/>
-  <text x="508" y="320" text-anchor="middle" font-size="12" fill="#5b5b72">2 · save attempt</text>
+  <text x="385" y="302" text-anchor="middle" font-size="12" fill="#5b5b72">2 · save attempt</text>
   <path d="M860 200V286" stroke="#2e8a6e" stroke-width="2" marker-end="url(#a)"/>
-  <text x="872" y="240" font-size="12" fill="#2e8a6e" font-weight="600">4 · append facts</text>
-  <text x="872" y="256" font-size="12" fill="#2e8a6e">private network</text>
+  <text x="848" y="240" text-anchor="end" font-size="12" fill="#2e8a6e" font-weight="600">4 · append facts</text>
+  <text x="848" y="256" text-anchor="end" font-size="12" fill="#2e8a6e">private network</text>
 </svg>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How I built Dímelo on Render</title>
+  <meta name="description" content="A spoken language trainer built on two ideas: you never wait on the grader, and every right or wrong answer is a fact. How I coded it out and got it running on Render Workflows, Postgres and a Blueprint in a few days." />
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Dímelo</a>
+  <nav>
+    <a href="#two-ideas">The idea</a>
+    <a href="#one-answer">Architecture</a>
+    <a href="#decisions">Decisions</a>
+    <a href="#what-broke">What broke</a>
+    <a href="#friction">Friction log</a>
+    <a href="#try-it">Try it</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">How I built it</p>
+    <h1>Say it out loud, keep going, and let Render do the judging.</h1>
+    <p class="lede">Dímelo is a foreign language trainer (Spanish first) that never makes you wait and never forgets a thing you got right or wrong. Here's how I coded it out and got it running on Render in a few days.</p>
+    <p class="byline">By Taylor · Built on Render Workflows, Postgres, a Web Service and Static Sites, from one <code>render.yaml</code></p>
+  </div>
+</section>
+
+<main>
+<div class="wrap">
+
+<h2 id="two-ideas">Two ideas</h2>
+
+<p>Most flashcard apps are built around the card: you see it, you flip it, you rate yourself. Dímelo is built around two different ideas.</p>
+
+<div class="ideas">
+  <div class="idea">
+    <span class="n">1</span>
+    <h3>You never wait on the grader</h3>
+    <p>You see "the house", say <em>la casa</em>, press Space, and the next prompt is already there. Transcribing and grading happen somewhere else, later, and the results find their way back to you.</p>
+  </div>
+  <div class="idea">
+    <span class="n">2</span>
+    <h3>Facts, not cards</h3>
+    <p>Every answer is broken into facts: this verb form right, this noun right, this adjective's gender wrong. Dímelo keeps every one, forever, so at any moment it knows exactly which words and which grammar you can actually produce.</p>
+  </div>
+</div>
+
+<p>The first idea is a user-experience promise. The second is a data model. It turns out they need each other: if grading is slow and happens in the background, you'd better be storing something richer than "card 41: correct," or all that patience buys you nothing.</p>
+
+<h3>The flow that made it click</h3>
+
+<p>The best moment in building this was the first time the speaking loop felt right. The mic stays open. You say the Spanish, hit Space, and you're on the next card. Behind you, that card's audio clip is closed off and shipped up on its own, while you're already talking about the next thing. No hold-to-talk button, no spinner, no "grading…". Five cards in, it stops feeling like an app and starts feeling like a conversation with a patient tutor who takes notes.</p>
+
+<figure class="shot">
+  <img src="images/practice-speak.png" alt="The practice screen in speak mode: an English prompt, a recording light, and Space to go to the next card" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>Practice in speak mode: say it, Space, next<code>apps/writeup/images/practice-speak.png</code></div>
+  <figcaption>Say it, Space, next. The clips upload while you keep going.</figcaption>
+</figure>
+
+<h3>Why Render Workflows was the perfect fit</h3>
+
+<p>"Create now, judge later" is a very specific shape. The learner produces something instantly. Something slow, flaky and occasionally expensive (speech-to-text, then an LLM) has to judge it. The judging has to happen exactly once per answer, survive a provider hiccup, and not care what order things finish in.</p>
+
+<p>That's what <a href="https://render.com/docs/workflows">Render Workflows</a> is for. Each answer starts one run of a <code>gradeAnswer</code> flow. The flow has three steps, each step retries on its own, and each step's result is saved, so a failure at the end doesn't re-pay for the transcription at the start. I didn't have to build a queue, a worker, a retry table or a dead-letter anything. I wrote three functions and called <code>startFlow</code>.</p>
+
+<figure>
+  <img src="images/out-of-order.svg" alt="Timeline: five answers spoken a second apart, each with its own run, finishing in the order 2, 1, 4, 3, 5" />
+  <figcaption>The demo I designed for: five quick answers, five runs, grades landing in whatever order they finish.</figcaption>
+</figure>
+
+<h2 id="what-you-get">What you get</h2>
+
+<p>The whole thing deploys from one Blueprint, on free plans wherever Render has one, with <strong>zero AI keys</strong>. A built-in fake grader simulates a B1 learner with random delays, so the out-of-order demo works on a fresh fork before you've signed up for anything.</p>
+
+<table>
+  <thead><tr><th>Service</th><th>Render type</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>dimelo-web</code></td><td>Web Service</td><td>Express app: pages, API, auth. Saves each answer and starts a workflow run.</td></tr>
+    <tr><td><code>dimelo-workflows</code></td><td>Workflow</td><td>The <code>gradeAnswer</code> flow (transcribe → grade → record) and the <code>generateCards</code> task.</td></tr>
+    <tr><td><code>dimelo-db</code></td><td>Postgres</td><td>Attempts, the append-only facts ledger, rounds, cards and AI spend.</td></tr>
+    <tr><td><code>dimelo-docs</code></td><td>Static Site</td><td>The step-by-step tutorial, build log and friction log.</td></tr>
+    <tr><td><code>dimelo-writeup</code></td><td>Static Site</td><td>This page.</td></tr>
+    <tr><td><code>dimelo-ai</code></td><td>Env group</td><td>Provider, daily budget and fake-grader settings. No secrets.</td></tr>
+  </tbody>
+</table>
+
+<figure class="shot">
+  <img src="images/blueprint-sync.png" alt="Render Dashboard: Blueprint sync creating every Dímelo service" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>Blueprint sync creating every service<code>apps/writeup/images/blueprint-sync.png</code></div>
+  <figcaption>One sync, the whole suite.</figcaption>
+</figure>
+
+</div>
+
+<div class="wide">
+  <figure id="one-answer">
+    <img src="images/architecture.svg" alt="Architecture: browser to web service, web service saves an attempt in Postgres and starts a gradeAnswer flow with the attempt ID, the flow transcribes, grades and records facts into Postgres" />
+    <figcaption>The architecture, numbered in the order one answer travels through it.</figcaption>
+  </figure>
+</div>
+
+<div class="wrap">
+
+<h2>Follow one answer through it</h2>
+
+<p>Architecture diagrams make more sense once you've watched one request walk across them. So: you see "the house" and say <em>la casa</em>.</p>
+
+<p><strong>1. You press Space.</strong> The browser has kept the microphone open the whole round, with a fresh <code>MediaRecorder</code> for each card. Space closes this card's clip, starts the next card's recorder, and uploads the clip in the background.</p>
+
+<p><strong>2. The web service saves an attempt.</strong> <code>POST /api/attempts</code> writes a row with the clip, which corpus items the card was checking (<code>es:vocab:casa:noun</code>), and how long you took. Nothing is graded yet.</p>
+
+<p><strong>3. It starts a flow with an ID, not the audio.</strong> One call, <code>startFlow("dimelo-workflows/gradeAnswer", [attemptId])</code>, with the attempt ID as the idempotency key so a retried request can't grade twice. Then it returns. Time you spent waiting on AI: zero. Workflow arguments are capped at 4 MB, and run history is no place for anybody's voice, so IDs it is.</p>
+
+<p><strong>4. The flow does the slow parts.</strong></p>
+<ul>
+  <li><strong>transcribe</strong> reads the clip from Postgres and writes down exactly what you said, mistakes included. Retries with backoff.</li>
+  <li><strong>grade</strong> compares the transcript with the card and returns one verdict per item, plus a single plain-English line explaining any miss. Retries with backoff.</li>
+  <li><strong>record</strong> appends the facts and marks the attempt graded in one transaction. Only a pending attempt can move to graded, so a replay can never write a fact twice.</li>
+</ul>
+
+<p><strong>5. The page notices.</strong> While anything is pending, the practice page checks every 1.5 seconds. A miss turns into a correction card that slides in right after the one you're on, and the word comes back three cards later to be said again from memory.</p>
+
+<figure class="shot">
+  <img src="images/flow-steps.png" alt="Render Dashboard: one gradeAnswer run with transcribe, grade and record steps" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>One gradeAnswer run: transcribe, grade, record<code>apps/writeup/images/flow-steps.png</code></div>
+  <figcaption>Three steps, each with its own retries and saved result.</figcaption>
+</figure>
+
+<figure class="shot">
+  <img src="images/workflow-runs.png" alt="Render Dashboard: five gradeAnswer runs finishing out of order" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>Five gradeAnswer runs finishing out of order<code>apps/writeup/images/workflow-runs.png</code></div>
+  <figcaption>The same out-of-order story, from the Render side.</figcaption>
+</figure>
+
+<h2 id="decisions">The decisions that shaped it</h2>
+
+<h3>The database holds facts, and only facts</h3>
+
+<p>One spoken sentence can test four or five things at once, so one answer becomes one row per item and skill in a <code>facts</code> table:</p>
+
+<figure>
+  <img src="images/facts.svg" alt="The answer 'Quiero la casa rojo' becomes four facts: querer form correct, casa recall correct, adjective position correct, rojo agreement wrong with a gender tag" />
+  <figcaption>Not "card wrong." Three things right and one specific thing wrong.</figcaption>
+</figure>
+
+<p>It's append-only, and not on the honor system: a Postgres trigger refuses <code>UPDATE</code> and <code>TRUNCATE</code>, and <code>DELETE</code> only works inside a transaction that explicitly opts in. Exactly one code path does that: the "reset my ledger" button.</p>
+
+<p>Everything else is computed from those facts. "What should you study next?" is a pure function, <code>schedule(corpus, facts, now)</code>: no clock, no randomness, no I/O. Same facts in, same deck out, with the reason for every card. Your vocabulary estimate, your weak spots, and when a word is due again all come from replaying the same ledger. Nothing is a stored opinion that can drift away from what you actually said.</p>
+
+<p>The corpus itself (8,000 Spanish words and 240 grammar points, A1 to C1) lives in the repo as versioned JSON, built from open data with zero LLM tokens. Fixing a translation is a code review, not a data migration.</p>
+
+<h3>Zero keys is a feature</h3>
+
+<p>A one-click template that asks for three API keys isn't one click. So the default AI provider is a fake: it simulates a learner, drops a few words from harder answers, and takes a random 0.8 to 4 seconds per answer. That randomness is doing real work, because it's why five quick answers come back out of order on a brand-new fork. The test suite uses the same fake, real Postgres, and blocks outbound network calls, so it can't spend a cent even if it tries.</p>
+
+<h3>Transcribe blind, then grade from text</h3>
+
+<p>Speech models love to tidy up. Ask one to transcribe <em>la problema</em> and there's a fair chance it hears <em>el problema</em>, which is lovely for meeting notes and useless for a grammar tutor. Worse, a model that knows the expected answer tends to hear the expected answer.</p>
+
+<p>So the real provider splits the job. The transcriber never sees the card (a test fails if the answer key leaks into that request). A cheap text model then grades the transcript as strict JSON, one verdict per item, and a reply that skips an item is refused, because a missing fact isn't a correct fact. Every option I priced was well under a cent per answer, and a daily budget in Postgres (<code>$1</code> by default) stops grading before it can surprise anybody.</p>
+
+<h3>Writing harder cards without making anyone wait</h3>
+
+<p>A round starts instantly with single-word cards built straight from the corpus. At the same time, the web service starts the <code>generateCards</code> workflow task to write phrases and sentences, which join the end of the queue when they're ready, so the round gets harder as it goes. A validator checks every generated card against the corpus. A model that writes <em>mi hogar</em> on a card meant to test <em>casa</em> gets quietly swapped for a plain word card, instead of putting a wrong fact in the ledger.</p>
+
+<h3>One Blueprint, free by default</h3>
+
+<ul>
+  <li><strong>Migrations run in the start command</strong>, because <code>preDeployCommand</code> isn't on free web services. They hold a Postgres advisory lock, so two instances can't race.</li>
+  <li><strong>A <code>buildFilter</code> per service</strong>, so changing this page doesn't redeploy the grader, and changing the grader doesn't rebuild this page.</li>
+  <li><strong>Workflows reach Postgres on the private network.</strong> Both services use the database's internal URL in the same region. A tiny <code>dbPing</code> task exists just to prove it on a real deploy.</li>
+</ul>
+
+<figure class="shot">
+  <img src="images/dbping.png" alt="Render Dashboard: a dbPing workflow run reaching Postgres over the internal URL" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>dbPing: a workflow run reaching Postgres privately<code>apps/writeup/images/dbping.png</code></div>
+  <figcaption>The receipt for the private-network question.</figcaption>
+</figure>
+
+<h2 id="what-broke">What broke</h2>
+
+<p>Clean success stories are less useful than this list, so here's what actually went sideways.</p>
+
+<p><strong>"This model is no longer available to new users."</strong> My first live grading run failed every answer with a 404 from Gemini: the cheapest model on Google's pricing page wasn't open to new API keys. Fixing the default took a minute, and finding the problem took one glance, because the adapter passed Google's error straight through to the run log. Better still, nothing was lost. The audio was saved and every run is an event, so a <strong>Grade them again</strong> button now re-runs failed answers with a fresh idempotency key.</p>
+
+<p><strong>One unquoted colon took down the first deploy.</strong> The docs site failed its first Blueprint sync with <code>incomplete explicit mapping pair</code>. I'd left a <code>: </code> in the middle of a YAML value. Entirely my fault, and Render's build log pointed at the exact line and column, which I appreciated more than I'd like to admit.</p>
+
+<p><strong><code>sh: render: command not found</code>.</strong> Local workflow development needs the Render CLI, version 2.35.0 or newer, and nothing between <code>npm install @renderinc/sdk</code> and that error told me so. Now <code>npm run dev:workflows</code> checks first and prints the install command for your OS.</p>
+
+<p><strong>The local server runs tasks, not flows.</strong> So <code>gradeAnswer</code> can't run under <code>render workflows dev</code>. The flow body is a plain function, so locally a small task runs the same three steps inline with the same retries. On Render, the real flow runs.</p>
+
+<p><strong>"role dimelo does not exist."</strong> My laptop already had a Postgres on port 5432, which quietly answered instead of the Docker one. Not Render's fault, but anyone who forks this could hit it, so the dev database now lives on 54329 and the error explains itself.</p>
+
+<figure class="shot">
+  <img src="images/first-green-deploy.png" alt="Render Dashboard: the first green deploy" onerror="this.parentElement.classList.add('missing')" />
+  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>The first green deploy, one colon later<code>apps/writeup/images/first-green-deploy.png</code></div>
+  <figcaption>Green, one colon later.</figcaption>
+</figure>
+
+<h2 id="friction">Friction log highlights</h2>
+
+<p>Render's DX team alpha-tests new features and writes up what breaks, so I did the same. The <a href="https://dimelo-docs.onrender.com/friction-log">full friction log</a> has 13 entries in alpha-report format: steps to reproduce, expected, actual, suggested fix, and how sure I am. These are the ones I'd raise first.</p>
+
+<div class="callout">
+  <p><strong>The big one: let a Blueprint wire its own services together.</strong> When you declare a web service and a workflow in the same <code>render.yaml</code>, you already know one needs to call the other. You should be able to say so right there ("<code>dimelo-web</code> can run tasks on <code>dimelo-workflows</code>") and have Render generate a key scoped to exactly that, the way <code>fromDatabase</code> hands over a connection string today. Instead, every Workflows template needs someone to create a personal, account-wide API key by hand after the fact and paste it in. It's the only manual step in Dímelo's deploy, and it's the difference between one click and one click plus a scavenger hunt. <a href="https://dimelo-docs.onrender.com/friction-log#_8-a-blueprint-can-t-wire-its-own-web-service-to-its-own-workflow-without-a-user-made-api-key">Friction #8</a></p>
+</div>
+
+<table>
+  <thead><tr><th>#</th><th>What happened</th><th>Suggested fix</th></tr></thead>
+  <tbody>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_7-the-local-task-server-can-t-run-flows-and-the-sdk-readme-doesn-t-say-so">7</a></td><td>The local server can't run flows, and the SDK README documents flows right next to <code>render workflows dev</code> without saying so. With no preview environments either, a flow's first real run is on Render.</td><td>One line in the README now. Run flow steps inline locally, without durability, later.</td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_4-no-guidance-or-test-context-for-unit-testing-workflow-tasks">4</a></td><td>No docs or helpers for unit-testing tasks. The SDK's own types say tasks are tested against a context you supply, but none is exported.</td><td>Export a test task and flow context, and add a testing page. Mine was about 60 lines.</td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_12-a-value-declared-in-render-yaml-silently-overrides-the-dashboard-on-the-next-sync-env-groups-included">12</a></td><td>A value in <code>render.yaml</code> silently overwrites a Dashboard edit on the next sync, so "default in the file, override in the Dashboard" quietly undoes itself.</td><td>Mark Blueprint-managed variables in the Dashboard and list reverted values in the sync summary.</td></tr>
+    <tr><td><a href="https://dimelo-docs.onrender.com/friction-log#_6-the-cli-docs-don-t-say-workflows-local-dev-needs-cli-2-35-0-or-how-to-check-your-version">6</a></td><td>Local dev needs CLI 2.35.0+, but the SDK README never mentions the CLI and the CLI page never mentions the version.</td><td>A one-line prerequisite in the README, and an upgrade hint from <code>render workflows dev</code> itself.</td></tr>
+  </tbody>
+</table>
+
+<p>A pattern worth naming: several of these hit coding agents even harder than people. I built Dímelo with a coding agent in the loop, and when the docs, the SDK README and the agent's training data disagree, the agent picks one and runs with it, confidently. Agents work from older examples, in sandboxes that often can't download CLI binaries, and they copy commands literally. Keeping docs, READMEs and agent skills in agreement isn't polish anymore. It's DX.</p>
+
+<h2 id="next">What I'd do next</h2>
+
+<ul>
+  <li><strong>Stream run events instead of polling.</strong> The SDK's <code>taskRunEvents</code> stream is the natural feed for the browser. Polling one indexed table was boring and worked on day one, so it shipped first.</li>
+  <li><strong>A nightly Cron Job for <code>generateCards</code></strong>, so tomorrow's deck is ready before you are. Cut for time. Nothing depends on it, because cards are written on demand.</li>
+  <li><strong>A full "Why this card?" panel.</strong> Each card already shows one line from the scheduler's reasoning, and the full state behind it is computed. It deserves its own view.</li>
+  <li><strong>The scoped key</strong>, the day Render ships one, to delete the only manual step.</li>
+</ul>
+
+<h2 id="try-it">Try it</h2>
+
+<ol class="steps">
+  <li>Click <strong>Deploy to Render</strong> in the <a href="https://github.com/taylorhayduk/dimelo#readme">README</a>. <span class="expect">Render asks for one value, <code>RENDER_API_KEY</code>, then creates the whole suite.</span></li>
+  <li>Open the <code>dimelo-web</code> URL, sign up, and do the placement. <span class="expect">Grades appear within a few seconds, with no AI keys set.</span></li>
+  <li>Answer five cards as fast as you can, with the Render Dashboard open on <code>dimelo-workflows</code>. <span class="expect">Five <code>gradeAnswer</code> runs, three steps each, finishing in a different order than you started them.</span></li>
+</ol>
+
+<div class="actions">
+  <a class="button" href="https://dimelo-web.onrender.com">Open the live app</a>
+  <a class="button alt" href="https://github.com/taylorhayduk/dimelo">Read the code</a>
+  <a class="button alt" href="https://dimelo-docs.onrender.com/friction-log">Read the friction log</a>
+</div>
+
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    Built and deployed on Render: a Web Service, Workflows, Postgres and two Static Sites, all from one <code>render.yaml</code>. This page is plain HTML, written in <a href="https://github.com/taylorhayduk/dimelo/blob/main/apps/writeup/STYLE.md">the Taylor style</a>.
+  </div>
+</footer>
+</body>
+</html>
