@@ -1,6 +1,88 @@
-# Dímelo Blueprint. One file for every service; see https://render.com/docs/blueprint-spec
-# The web service, workflow and Postgres are added around this as they're deployed.
+# Dímelo Blueprint: every service in one file. Spec: https://render.com/docs/blueprint-spec
+# Deploys with zero AI keys: AI_PROVIDER=fake simulates transcripts and grades.
+# The one value you must supply is RENDER_API_KEY (the web service uses it to
+# start workflow runs). Render asks for it once, when you create the Blueprint.
+
+databases:
+  - name: dimelo-db
+    plan: free              # $0, expires after 30 days. 0.1c-256mb is the cheapest paid plan ($6/mo).
+    region: oregon          # same region as the services, so they use the private network
+    databaseName: dimelo
+    user: dimelo
+    postgresMajorVersion: "17"
+
+envVarGroups:
+  # Grading settings shared by the web service and the workflow service.
+  # Switch AI_PROVIDER to gemini, gemini-audio or custom and add keys later (docs/providers.md).
+  - name: dimelo-ai
+    envVars:
+      - key: AI_PROVIDER
+        value: fake
+      - key: AI_DAILY_BUDGET_USD
+        value: "1"
+      - key: AI_MAX_OUTPUT_TOKENS
+        value: "1200"
+      - key: AI_MAX_AUDIO_BYTES
+        value: "1000000"
+      - key: FAKE_LEARNER_LEVEL
+        value: B1
+      - key: FAKE_LATENCY_MS
+        value: 800-4000       # so five quick answers land out of order
+
 services:
+  # Express app: pages, API, auth, SSE. Starts gradeAnswer flow runs with the attempt ID.
+  - type: web
+    runtime: node
+    name: dimelo-web
+    plan: free              # spins down when idle. 0.5c-512mb ($7/mo) stays up.
+    region: oregon
+    buildCommand: npm ci
+    # Migrations run before the server starts. (preDeployCommand would be the usual
+    # home, but it isn't available on the free plan, and this works on every plan.)
+    startCommand: npm run db:migrate && npm start -w @dimelo/web
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/**
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dimelo-db
+          property: connectionString
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: WORKFLOW_SLUG
+        value: dimelo-workflows   # must match the workflow service's name below
+      - key: RENDER_API_KEY
+        sync: false               # Account settings > API keys. Render prompts for it once.
+      - fromGroup: dimelo-ai
+
+  # Render Workflows: the gradeAnswer flow (transcribe -> grade -> append to ledger)
+  # and the generateCards task. Compute is set per task in code, so no plan here.
+  - type: workflow
+    runtime: node
+    name: dimelo-workflows
+    region: oregon
+    buildCommand: npm ci
+    startCommand: npm start -w @dimelo/workflows
+    buildFilter:
+      paths:
+        - apps/workflows/**
+        - packages/**
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL       # internal URL: workflow runs reach Postgres over the private network
+        fromDatabase:
+          name: dimelo-db
+          property: connectionString
+      - fromGroup: dimelo-ai
+
   # "How I built and deployed this" tutorial, built from docs/ with VitePress.
   - type: web
     runtime: static
