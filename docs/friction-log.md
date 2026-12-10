@@ -185,3 +185,37 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Actual:** the spec says the field is for paid services only. A template that wants a free tier has to run migrations in `startCommand` (`npm run db:migrate && npm start`), which runs them on every restart and on every instance.
 
 **Suggested fix:** allow `preDeployCommand` on free services (it runs once per deploy), or have Blueprint validation flag it on a free plan.
+
+## 12. A value declared in `render.yaml` silently overrides the Dashboard on the next sync, env groups included
+
+- **Area:** Blueprints, environment groups
+- **Status:** behavior from the docs (2026-12-10); not yet watched happening
+
+**Steps to reproduce**
+
+1. Declare `AI_PROVIDER: fake` in an `envVarGroups` entry so a template deploys keyless.
+2. After deploy, change it to `gemini` in the Dashboard to turn on real grading.
+3. Push any commit, so the Blueprint syncs.
+
+**Expected:** the Dashboard warns that this variable is managed by a Blueprint, or the sync shows a diff and asks before reverting a value someone changed by hand.
+
+**Actual:** the infrastructure-as-code docs say conflicting Dashboard edits are overwritten by the next sync. Real grading would quietly flip back to the fake grader on the next push, with nothing in the UI to explain why. The docs don't say whether this applies to environment groups the same way as services.
+
+**Suggested fix:** mark Blueprint-managed variables as such in the Dashboard's Environment page, and list reverted values in the sync summary. Template authors need a documented pattern for "default here, override in the Dashboard". Ours is to leave the variable out of `render.yaml` and let the code default it.
+
+## 13. `RENDER_API_KEY` entered at Blueprint creation, but the web service started without it
+
+- **Area:** Blueprint creation, `sync: false` prompts
+- **Status:** seen once (2026-12-10), cause unconfirmed
+
+**Steps to reproduce**
+
+1. Deploy a Blueprint whose web service declares `RENDER_API_KEY` with `sync: false`.
+2. Enter the key in the creation form.
+3. Use the app, which calls `new Render()` on first use.
+
+**Expected:** the service starts with the variable set.
+
+**Actual:** the SDK threw `API token is required... RENDER_API_KEY` at runtime. The person who deployed it believes they entered the key. It may have gone into a different service's field (the form lists `sync: false` variables per service with similar names), or the field may have been left blank without complaint.
+
+**Suggested fix:** in the creation form, show which service each `sync: false` variable belongs to, mark blank ones before deploy, and allow a variable's `description` in `render.yaml` that the form displays. The SDK's error could also say where to set the key on Render. This repo now catches that error and replaces it with one that does.

@@ -5,7 +5,18 @@ import { Render } from "@renderinc/sdk";
 // Created on first use: `new Render()` throws without RENDER_API_KEY (unless in
 // local dev mode), and importing this module shouldn't need a key.
 let client: Render | undefined;
-const render = () => (client ??= new Render());
+const render = () => {
+  try {
+    return (client ??= new Render());
+  } catch (err) {
+    // The SDK's own message ("API token is required...") doesn't say where to set it.
+    if (!process.env.RENDER_API_KEY) throw new WorkflowsUnreachableError(err, MISSING_KEY);
+    throw err;
+  }
+};
+
+export const MISSING_KEY =
+  "Grading is off: RENDER_API_KEY isn't set on the web service. Add a Render API key with Workflows read and run permissions in the service's Environment settings and save. Render redeploys with it.";
 const slug = process.env.WORKFLOW_SLUG ?? "dimelo-workflows";
 
 /**
@@ -52,11 +63,12 @@ async function withBackoff<T>(start: () => Promise<T>, attempts: number): Promis
 
 /** Thrown when the SDK can't reach the workflows API (usually: local dev server not running). */
 export class WorkflowsUnreachableError extends Error {
-  constructor(cause: unknown) {
+  constructor(cause: unknown, message?: string) {
     super(
-      process.env.RENDER_USE_LOCAL_DEV === "true"
+      message ??
+      (process.env.RENDER_USE_LOCAL_DEV === "true"
         ? `Can't reach the local workflow server at ${process.env.RENDER_LOCAL_DEV_URL ?? "http://localhost:8120"}. Start it with: npm run dev:workflows`
-        : "Can't reach the Render Workflows API.",
+        : "Can't reach the Render Workflows API."),
       { cause },
     );
   }

@@ -1,5 +1,5 @@
 # Dímelo Blueprint: every service in one file. Spec: https://render.com/docs/blueprint-spec
-# Deploys with zero AI keys: AI_PROVIDER=fake simulates transcripts and grades.
+# Deploys with zero AI keys: with AI_PROVIDER unset, a fake grader simulates transcripts and grades.
 # The one value you must supply is RENDER_API_KEY (the web service uses it to
 # start workflow runs). Render asks for it once, when you create the Blueprint.
 
@@ -13,11 +13,12 @@ databases:
 
 envVarGroups:
   # Grading settings shared by the web service and the workflow service.
-  # Switch AI_PROVIDER to gemini, gemini-audio or custom and add keys later (docs/providers.md).
+  # AI_PROVIDER is deliberately not declared here: unset means the keyless fake grader.
+  # For real grading, add AI_PROVIDER=gemini and GEMINI_API_KEY to this group in the
+  # Dashboard (docs/providers.md). A value declared in this file would be reset on
+  # every Blueprint sync, so the switch would quietly flip back to fake.
   - name: dimelo-ai
     envVars:
-      - key: AI_PROVIDER
-        value: fake
       - key: AI_DAILY_BUDGET_USD
         value: "1"
       - key: AI_MAX_OUTPUT_TOKENS

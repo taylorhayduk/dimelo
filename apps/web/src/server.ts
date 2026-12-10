@@ -2,7 +2,9 @@ import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { createPool } from "@dimelo/db";
 import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
-import { startFlow, startTask } from "./workflows.js";
+import { MISSING_KEY, startFlow, startTask } from "./workflows.js";
+
+if (process.env.RENDER_USE_LOCAL_DEV !== "true" && !process.env.RENDER_API_KEY) console.warn(MISSING_KEY);
 
 const pool = createPool();
 const auth = createAuth(pool);
