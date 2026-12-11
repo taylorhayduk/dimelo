@@ -211,9 +211,10 @@ npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
         fromDatabase:
           name: dimelo-db
           property: connectionString
-      - fromGroup: dimelo-ai</code></pre>
+      - key: AI_DAILY_BUDGET_USD
+        value: "1"            # its own settings, not fromGroup</code></pre>
 
-<p>Workflows take no <code>plan</code>: compute is set per task in code. The web service gets <code>RENDER_API_KEY</code> as <code>sync: false</code>, so Render prompts for it once.</p>
+<p>Workflows take no <code>plan</code>: compute is set per task in code. They also didn't get the shared environment group: the Blueprint accepted <code>fromGroup</code> on the workflow service but never linked it, so the live agent quietly ran on the keyless fake until I noticed (friction log #15). The workflow service now declares its own settings. The web service gets <code>RENDER_API_KEY</code> as <code>sync: false</code>, so Render prompts for it once.</p>
 
 <div class="callout note">
   <span class="label">Note</span>
@@ -302,7 +303,7 @@ npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
 <h2 id="next-steps">Next steps</h2>
 
 <ul>
-  <li><strong>Switch to real grading:</strong> set <code>AI_PROVIDER=gemini</code> on the <code>dimelo-ai</code> group and <code>GEMINI_API_KEY</code> on <code>dimelo-workflows</code> only. Expected: real transcripts, stopped for the day at <code>AI_DAILY_BUDGET_USD</code>.</li>
+  <li><strong>Switch to real grading:</strong> set <code>AI_PROVIDER=gemini</code> and <code>GEMINI_API_KEY</code> on <code>dimelo-workflows</code> (its Environment tab), and <code>AI_PROVIDER=gemini</code> on the <code>dimelo-ai</code> group for the web service. Expected: real transcripts, stopped for the day at <code>AI_DAILY_BUDGET_USD</code>.</li>
   <li><strong>Stream run events</strong> to the browser with the SDK's <code>taskRunEvents</code> instead of polling.</li>
   <li><strong>Give the agent a sandbox:</strong> a tool that runs model-written code is the next step for an agent template, and it isn't covered here.</li>
   <li><strong>Add a nightly Cron Job</strong> that starts <code>generateCards</code>, since Workflows have no built-in schedule.</li>

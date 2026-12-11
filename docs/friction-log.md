@@ -236,3 +236,22 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Actual:** the run fails after 1.2 s with `FlowFailedError: The workflow is waiting on something other than a ctx call, such as a timer or a request made outside a step. Await only ctx calls in workflow code.` The message is good, but it's the first time you see it, and only in production. The flow docs mention determinism, yet nothing in local dev checks it, and `render workflows dev` can't run flows at all (entry 7).
 
 **Suggested fix:** let `render workflows dev` run flows with the same scheduler, so the check fires locally. Or export a test context from the SDK that applies the same "blocked outside a ctx call" detection. Until then, this repo's test hands the flow a database pool that throws when it's queried outside a step.
+
+## 15. `fromGroup` on a workflow service is accepted by the Blueprint but the group is never linked
+
+- **Area:** Blueprints, environment groups, workflow services
+- **Status:** seen once (2026-12-10); not yet re-tested on a fresh Blueprint
+
+**Steps to reproduce**
+
+1. In `render.yaml`, define an environment group and link it from both a web service and a `type: workflow` service with `- fromGroup: dimelo-ai`.
+2. Create the Blueprint. It syncs without warnings.
+3. Open the group in the Dashboard and look at **Linked Services**.
+
+**Expected:** both services are linked, or the Blueprint rejects `fromGroup` on a workflow with a clear error.
+
+**Actual:** only the web service is listed. The workflow service never saw the group's variables. Nothing failed: the app's code defaults `AI_PROVIDER` to the keyless fake, so grading and the lesson agent ran on fake output in production, and the first sign was a flow run whose output said `"model": "fake@1"`. The Blueprint spec's `fromGroup` example is on a web service, and the workflow docs don't mention environment groups either way.
+
+**Suggested fix:** link groups to workflow services like any other service, or fail Blueprint validation on `fromGroup` under `type: workflow`. Either way, say in the Blueprint spec's workflow section whether env groups are supported.
+
+**Workaround in this repo:** the workflow service declares its non-secret settings directly, secrets are set in its own Environment tab, and the service logs at startup which AI provider it will use (never the key).
