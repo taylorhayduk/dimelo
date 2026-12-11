@@ -250,10 +250,29 @@ Every rough edge found while building on Render, written up like an alpha-test r
 
 **Expected:** both services listed.
 
-**Actual:** only the web service is listed. While debugging why live grading ran on the fake provider, this sent me down the wrong path: I took the group page at its word, decided the Blueprint had skipped the link, and changed `render.yaml` to work around a problem that didn't exist. The likely cause is a variable's value (see below), which the group page can't show either, since values are masked until you edit.
+**Actual:** only the web service is listed. While debugging why live grading ran on the fake provider, this sent me down the wrong path: I took the group page at its word, decided the Blueprint had skipped the link, and changed `render.yaml` to work around a problem that didn't exist. The real cause was a variable's value (see below), which the group page can't show either, since values are masked until you edit.
 
 **Impact:** about half an hour of debugging the wrong thing, and two commits to `render.yaml` that had to be reverted. Env groups are where people put shared AI settings and keys, so "is this service actually getting the group?" is exactly the question someone asks when production behaves like it has no key. The one page that answers it gives the wrong answer for workflows.
 
 **Suggested fix:** list workflow services in a group's Linked Services, like every other service type. While there, show which group a service's variable comes from on the service page, and whether a service value is overriding a group value.
 
-**What most likely made production fake (being confirmed):** the first version of the Blueprint declared `AI_PROVIDER: fake` in the group. I later removed it from `render.yaml` so Dashboard edits wouldn't be reset, but removing a variable from a Blueprint doesn't remove it from the group, so `fake` stayed. This repo's workflow service now logs at startup which AI provider it will use (never the key), so the first log line shows it.
+**What actually made production fake (confirmed):** the first version of the Blueprint declared `AI_PROVIDER: fake` in the group. I later removed it from `render.yaml` so Dashboard edits wouldn't be reset, but removing a variable from a Blueprint doesn't remove it from the group, so `fake` stayed. This repo's workflow service now logs at startup which AI provider it will use (never the key), so the first log line shows it.
+
+## 16. Editing an environment group redeploys linked web services, but not linked workflow services
+
+- **Area:** Dashboard, environment groups, workflow services
+- **Status:** reproduced (2026-12-10)
+
+**Steps to reproduce**
+
+1. Link one environment group to a web service and to a workflow service.
+2. Change a value in the group (here, `AI_PROVIDER` from `fake` to `gemini`) and save.
+3. Watch both services' Events.
+
+**Expected:** both services redeploy with the new value, or the save dialog says which services will and won't pick it up.
+
+**Actual:** only the web service redeployed. The workflow service kept running with the old value until a manual **Deploy latest commit**. Combined with #15 (the group page doesn't list workflow services at all), nothing on the page where you make the change tells you the workflow is still on the old settings.
+
+**Impact:** you fix a setting, the web service redeploys, and it looks done, but every workflow run still uses the old value. For us that meant more lessons written by the fake provider after the "fix".
+
+**Suggested fix:** redeploy linked workflow services on a group edit like other services, or at least list them in the save confirmation with a "redeploy now" option.
