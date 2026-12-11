@@ -188,25 +188,31 @@ export async function failAttempt(db: pg.Pool, attemptId: string, error: string)
 }
 
 /**
- * Build one lesson with the agent. `step` records each model turn and tool call
- * when this runs inside the buildLesson flow. A lesson that already has a result
- * is left alone, so a replayed run writes nothing.
+ * Build one lesson with the agent, as flow code: every await goes through `step`.
+ * A Render flow may only await ctx calls (anything else, a database query
+ * included, fails the run with FlowFailedError), so loading the lesson, each
+ * model turn, each tool call and saving the result are all steps. A lesson that
+ * already has a result is left alone, so a replayed run writes nothing.
  */
 export async function buildLesson(
   db: pg.Pool,
   agent: { model: LessonModel; search: WebSearch },
   lessonId: string,
-  step?: Step,
+  step: Step = (_name, fn, args) => fn(...args),
 ): Promise<{ lessonId: string; done: boolean; model: string; steps: number; error?: string }> {
-  const lesson = await getLesson(db, lessonId);
-  if (!lesson) throw new Error(`Lesson ${lessonId} not found.`);
-  if (lesson.status !== "writing") return { lessonId, done: lesson.status === "done", model: lesson.model ?? agent.model.name, steps: lesson.trace.length };
+  const lesson = await step("load", async (id: string) => {
+    const l = await getLesson(db, id);
+    if (!l) throw new Error(`Lesson ${id} not found.`);
+    return { userId: l.userId, status: l.status, model: l.model, steps: l.trace.length };
+  }, [lessonId]);
+  if (lesson.status !== "writing") return { lessonId, done: lesson.status === "done", model: lesson.model ?? agent.model.name, steps: lesson.steps };
   const deps: ToolDeps = {
+    // Runs inside a tool step (see runLessonAgent), so its query is allowed.
     weakSpots: async (limit) => weakSpots(await listFacts(db, lesson.userId), limit),
     search: agent.search,
   };
   const out = await runLessonAgent(agent.model, deps, { step });
-  await saveLessonResult(db, { lessonId, markdown: out.markdown, trace: out.trace, model: out.model });
+  await step("save", (id: string, o: typeof out) => saveLessonResult(db, { lessonId: id, markdown: o.markdown, trace: o.trace, model: o.model }), [lessonId, out]);
   return { lessonId, done: true, model: out.model, steps: out.trace.length };
 }
 

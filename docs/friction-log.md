@@ -219,3 +219,20 @@ Every rough edge found while building on Render, written up like an alpha-test r
 **Actual:** the SDK threw `API token is required... RENDER_API_KEY` at runtime. The person who deployed it believes they entered the key. It may have gone into a different service's field (the form lists `sync: false` variables per service with similar names), or the field may have been left blank without complaint.
 
 **Suggested fix:** in the creation form, show which service each `sync: false` variable belongs to, mark blank ones before deploy, and allow a variable's `description` in `render.yaml` that the form displays. The SDK's error could also say where to set the key on Render. This repo now catches that error and replaces it with one that does.
+
+## 14. "Await only ctx calls" in flows is only enforced on Render, so local dev and tests pass and the deploy fails
+
+- **Area:** Workflows flows, `@renderinc/sdk` durable scheduler, local development
+- **Status:** reproduced (2026-12-10)
+
+**Steps to reproduce**
+
+1. Write a flow that does one database read before its first step: `const lesson = await getLesson(db, id); await ctx.step("think", ...)`.
+2. Run it with `render workflows dev` (which runs tasks, not flows, so you run it through a task twin) or in unit tests with an inline context. It works.
+3. Deploy and start it on Render.
+
+**Expected:** the rule surfaces before deploy: a lint, a dev-mode check, or a local flow runner that enforces it.
+
+**Actual:** the run fails after 1.2 s with `FlowFailedError: The workflow is waiting on something other than a ctx call, such as a timer or a request made outside a step. Await only ctx calls in workflow code.` The message is good, but it's the first time you see it, and only in production. The flow docs mention determinism, yet nothing in local dev checks it, and `render workflows dev` can't run flows at all (entry 7).
+
+**Suggested fix:** let `render workflows dev` run flows with the same scheduler, so the check fires locally. Or export a test context from the SDK that applies the same "blocked outside a ctx call" detection. Until then, this repo's test hands the flow a database pool that throws when it's queried outside a step.

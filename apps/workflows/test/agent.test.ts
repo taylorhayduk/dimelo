@@ -161,6 +161,17 @@ describe("buildLesson handler", () => {
     expect(saved!.markdown).toContain("la casa");
     expect(saved!.trace.map((s) => s.tool)).toEqual(["getWeakSpots", "lookupCorpus", "webSearch"]);
 
+    // Flow rule: only ctx calls may be awaited. A pool that refuses queries outside a step catches a slip.
+    const lesson2 = await createLesson(pool, userId);
+    let inStep = 0;
+    const strict = new Proxy(pool, { get: (t, k) => (k === "query" && !inStep ? () => { throw new Error("database query outside a step"); } : Reflect.get(t, k, t)) });
+    const names: string[] = [];
+    const step = async (name: string, fn: (...a: any[]) => Promise<any>, args: unknown[]) => { names.push(name); inStep++; try { return await fn(...args); } finally { inStep--; } };
+    await buildLesson(strict as pg.Pool, agent, lesson2.id, step as never);
+    expect(names[0]).toBe("load");
+    expect(names.at(-1)).toBe("save");
+    expect((await getLesson(pool, lesson2.id))!.status).toBe("done");
+
     // A replay finds the result and changes nothing.
     expect(await buildLesson(pool, agent, lesson.id)).toMatchObject({ done: true, steps: 3 });
     await expect(pool.query("UPDATE lesson_results SET markdown = 'x'")).rejects.toThrow(/append-only/);
