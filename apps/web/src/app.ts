@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import {
-  countAttempts, createAttempt, createLesson, createRound, getLesson, latestLesson, getCard, getRound, insertCards, listCards, markCorrectionSeen, resetRounds, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
-  resetFacts, type Attempt, type AttemptCard, type FactInput, type StoredCard,
+  countAttempts, createAttempt, createLesson, createRound, getLesson, latestLesson, saveLessonResult, setLessonRun, getCard, getRound, insertCards, listCards, markCorrectionSeen, resetRounds, hasHistory, listAttempts, listFacts, listRegradable, placementTallies, resetAttempts,
+  resetFacts, type Attempt, type Lesson, type AttemptCard, type FactInput, type StoredCard,
 } from "@dimelo/db";
 import {
   cardPrompt, cardRecord, corpora, corpusOf, DEFAULT_CORPUS, getItem, getPlacementSentence, LEVELS, normalizeAnswer,
@@ -32,6 +32,8 @@ export type AppDeps = {
   authHandler?: RequestHandler;
   startTask: typeof StartTask;
   startFlow: typeof StartFlow;
+  /** A flow run's status, so a failed or stuck lesson run shows on the page. Optional in tests. */
+  getFlowRun?: (runId: string) => Promise<{ status: string; error?: string } | null>;
   /** How long a round waits for its written cards before word cards fill in. Default ROUND_WAIT_MS. */
   roundWaitMs?: number;
 };
@@ -41,7 +43,7 @@ const MAX_CLIP = "5mb";
 
 type Authed = Request & { user: SessionUser };
 
-export function createApp({ pool, getUser, authHandler, startTask, startFlow, roundWaitMs = ROUND_WAIT_MS }: AppDeps) {
+export function createApp({ pool, getUser, authHandler, startTask, startFlow, getFlowRun, roundWaitMs = ROUND_WAIT_MS }: AppDeps) {
   const app = express();
 
   // Better Auth must be mounted before express.json(): it reads the raw body itself.
@@ -339,20 +341,49 @@ export function createApp({ pool, getUser, authHandler, startTask, startFlow, ro
       return void res.status(202).json(lessonView(latest)); // one at a time
     }
     const lesson = await createLesson(pool, userId);
-    await startFlow("buildLesson", [lesson.id], { idempotencyKey: lesson.id });
-    res.status(202).json(lessonView(lesson));
+    try {
+      const { flowRunId } = await startFlow("buildLesson", [lesson.id], { idempotencyKey: lesson.id });
+      await setLessonRun(pool, lesson.id, flowRunId);
+    } catch (err) {
+      await saveLessonResult(pool, { lessonId: lesson.id, error: `The workflow run didn't start: ${(err as Error).message}`, trace: [], model: "none" });
+      throw err;
+    }
+    res.status(202).json(lessonView((await getLesson(pool, lesson.id))!));
   });
 
   app.get("/api/lessons/latest", requireUser, async (req, res) => {
     const lesson = await latestLesson(pool, (req as Authed).user.id);
-    res.json(lesson ? lessonView(lesson) : null);
+    res.json(lesson ? lessonView(await checkLesson(lesson)) : null);
   });
 
   app.get("/api/lessons/:id", requireUser, async (req, res) => {
     const lesson = await getLesson(pool, String(req.params.id), (req as Authed).user.id);
     if (!lesson) return void res.status(404).json({ error: "No such lesson." });
-    res.json(lessonView(lesson));
+    res.json(lessonView(await checkLesson(lesson)));
   });
+
+  /**
+   * A lesson still "writing": ask Render how its run is doing. A run that failed
+   * outside our catch (a crash, a workflow limit, a deploy without buildLesson) or
+   * that never started is recorded as failed, with the reason, so the page stops
+   * waiting and says what to check.
+   */
+  async function checkLesson(lesson: Lesson): Promise<Lesson> {
+    if (lesson.status !== "writing") return lesson;
+    const age = Date.now() - new Date(lesson.createdAt).getTime();
+    let reason: string | null = null;
+    if (lesson.runId && getFlowRun && age > 5_000) {
+      const run = await getFlowRun(lesson.runId).catch((err: Error) => ({ status: "unknown", error: err.message }));
+      if (run && ["failed", "canceled"].includes(run.status)) reason = `The workflow run ${lesson.runId} ${run.status}: ${run.error ?? "no error message"}`;
+      else if (run && run.status === "pending" && age > LESSON_START_MS) {
+        reason = `The workflow run ${lesson.runId} hasn't started after ${LESSON_START_MS / 1000} s. In the Render Dashboard, check that dimelo-workflows' latest deploy is live and lists the buildLesson task.`;
+      }
+    }
+    if (!reason && age > LESSON_GIVE_UP_MS) reason = `No lesson after ${LESSON_GIVE_UP_MS / 60_000} minutes${lesson.runId ? ` (run ${lesson.runId})` : ""}. Check the run in dimelo-workflows in the Render Dashboard.`;
+    if (!reason) return lesson;
+    await saveLessonResult(pool, { lessonId: lesson.id, error: reason, trace: [], model: "none" });
+    return (await getLesson(pool, lesson.id))!;
+  }
 
   // Round trip web -> workflow run -> Postgres -> web. Used to check connectivity.
   app.get("/api/workflows/ping", async (_req, res) => {
@@ -460,7 +491,10 @@ function corpusCard(cardId: string): { kind: "placement" | "practice"; cardId: s
   };
 }
 
+const LESSON_START_MS = 60_000;
+const LESSON_GIVE_UP_MS = 6 * 60_000; // the flow's timeout is 5 minutes
+
 /** What the lesson page needs; the user id stays on the server. */
-function lessonView(l: { id: string; status: string; markdown: string | null; error: string | null; trace: unknown[]; model: string | null; createdAt: Date; finishedAt: Date | null }) {
-  return { id: l.id, status: l.status, markdown: l.markdown, error: l.error, trace: l.trace, model: l.model, createdAt: l.createdAt, finishedAt: l.finishedAt };
+function lessonView(l: Lesson) {
+  return { id: l.id, status: l.status, markdown: l.markdown, error: l.error, trace: l.trace, model: l.model, runId: l.runId, createdAt: l.createdAt, finishedAt: l.finishedAt };
 }

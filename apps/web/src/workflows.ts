@@ -77,3 +77,10 @@ export class WorkflowsUnreachableError extends Error {
 function isUnreachable(err: unknown) {
   return err instanceof TypeError && err.message === "fetch failed";
 }
+
+/** A flow run's status and error, for the lesson page. Null in local dev (runs there are tasks). */
+export async function getFlowRun(runId: string): Promise<{ status: string; error?: string } | null> {
+  if (process.env.RENDER_USE_LOCAL_DEV === "true") return null;
+  const run = await render().workflows.getFlowRun(runId);
+  return { status: String(run.status), error: run.error ?? undefined };
+}

@@ -77,7 +77,7 @@ async function load(lesson) {
 function render(l) {
   const writing = l.status === "writing";
   $("build").disabled = writing;
-  $("status").innerHTML = writing ? '<span class="dot"></span>The agent is working…'
+  $("status").innerHTML = writing ? `<span class="dot"></span>The agent is working…${l.runId ? ` <span class="small">(run ${esc(l.runId)})</span>` : ""}`
     : l.status === "done" ? `Written by ${esc(l.model ?? "")}, ${new Date(l.finishedAt).toLocaleString()}` : "";
   $("error").hidden = l.status !== "failed";
   $("error").textContent = l.status === "failed" ? `The agent couldn't finish: ${l.error}` : "";

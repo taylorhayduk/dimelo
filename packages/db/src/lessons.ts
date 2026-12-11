@@ -13,10 +13,12 @@ export type Lesson = {
   trace: LessonStep[];
   model: string | null;
   finishedAt: Date | null;
+  /** The workflow run writing it, once the flow has started. */
+  runId: string | null;
 };
 
-const SELECT = `SELECT l.id::text, l.user_id, l.created_at, r.markdown, r.error, r.trace, r.model, r.created_at AS finished_at
-  FROM lessons l LEFT JOIN lesson_results r ON r.lesson_id = l.id`;
+const SELECT = `SELECT l.id::text, l.user_id, l.created_at, r.markdown, r.error, r.trace, r.model, r.created_at AS finished_at, lr.run_id
+  FROM lessons l LEFT JOIN lesson_results r ON r.lesson_id = l.id LEFT JOIN lesson_runs lr ON lr.lesson_id = l.id`;
 
 export async function createLesson(db: pg.Pool, userId: string): Promise<Lesson> {
   const { rows } = await db.query("INSERT INTO lessons (user_id) VALUES ($1) RETURNING id::text", [userId]);
@@ -47,6 +49,11 @@ export async function saveLessonResult(
   return (res.rowCount ?? 0) > 0;
 }
 
+/** Remember which workflow run is writing the lesson. Set once. */
+export async function setLessonRun(db: pg.Pool, lessonId: string, runId: string): Promise<void> {
+  await db.query("INSERT INTO lesson_runs (lesson_id, run_id) VALUES ($1, $2) ON CONFLICT (lesson_id) DO NOTHING", [lessonId, runId]);
+}
+
 function toLesson(r: Record<string, unknown>): Lesson {
   const finished = r.finished_at as Date | null;
   return {
@@ -59,5 +66,6 @@ function toLesson(r: Record<string, unknown>): Lesson {
     trace: (r.trace as LessonStep[] | null) ?? [],
     model: (r.model as string | null) ?? null,
     finishedAt: finished,
+    runId: (r.run_id as string | null) ?? null,
   };
 }
