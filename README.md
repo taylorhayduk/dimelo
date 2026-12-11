@@ -52,7 +52,7 @@ flowchart LR
 | `dimelo-db` | Render Postgres | Attempts, append-only ledger, rounds, cards, AI spend | `free` (or `0.1c-256mb`, $6/mo) |
 | `dimelo-docs` | Static site | Step-by-step tutorial, build log and friction log | free |
 | `dimelo-writeup` | Static site | "How I built Dímelo on Render", the story and architecture ([`apps/writeup`](apps/writeup)) | free |
-| `dimelo-ai` | Environment group | The web service's AI settings (the workflow service declares its own) | – |
+| `dimelo-ai` | Environment group | AI budget and fake-provider settings, shared by both services | – |
 
 ## Deploy it
 

@@ -14,8 +14,7 @@ databases:
 envVarGroups:
   # Non-secret settings for the web service, which reads AI_PROVIDER only to know
   # which verb drills the card writer can handle. Nothing secret belongs here.
-  # (Workflow services don't get env groups linked from a Blueprint; see friction
-  # log #15. dimelo-workflows declares its own settings below.)
+  # Linked to dimelo-workflows too (by hand, see friction log #15).
   #
   # For real grading and lessons (docs/providers.md):
   #   - this group:                 AI_PROVIDER=gemini
@@ -87,20 +86,12 @@ services:
         fromDatabase:
           name: dimelo-db
           property: connectionString
-      # Declared here, not via `fromGroup: dimelo-ai`: the Blueprint accepted that line,
-      # but the group never got linked to the workflow service (friction log #15).
-      # For real grading and lessons, set AI_PROVIDER=gemini and GEMINI_API_KEY in
-      # this service's Environment tab (not here: a sync would reset them).
-      - key: AI_DAILY_BUDGET_USD
-        value: "1"
-      - key: AI_MAX_OUTPUT_TOKENS
-        value: "1200"
-      - key: AI_MAX_AUDIO_BYTES
-        value: "1000000"
-      - key: FAKE_LEARNER_LEVEL
-        value: B1
-      - key: FAKE_LATENCY_MS
-        value: 800-4000
+      # The shared settings. When this Blueprint was first created, Render didn't link
+      # the group to the workflow service (friction log #15); linking it by hand in the
+      # Dashboard worked. Kept here so a sync matches what's live.
+      # For real grading and lessons, set AI_PROVIDER=gemini and GEMINI_API_KEY in this
+      # service's Environment tab (service values win over the group's; never in this file).
+      - fromGroup: dimelo-ai
 
   # "How I built and deployed this" tutorial, built from docs/ with VitePress.
   - type: web

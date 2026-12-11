@@ -237,7 +237,7 @@ Every rough edge found while building on Render, written up like an alpha-test r
 
 **Suggested fix:** let `render workflows dev` run flows with the same scheduler, so the check fires locally. Or export a test context from the SDK that applies the same "blocked outside a ctx call" detection. Until then, this repo's test hands the flow a database pool that throws when it's queried outside a step.
 
-## 15. `fromGroup` on a workflow service is accepted by the Blueprint but the group is never linked
+## 15. `fromGroup` on a workflow service: the Blueprint synced, but the group wasn't linked
 
 - **Area:** Blueprints, environment groups, workflow services
 - **Status:** seen once (2026-12-10); not yet re-tested on a fresh Blueprint
@@ -250,8 +250,8 @@ Every rough edge found while building on Render, written up like an alpha-test r
 
 **Expected:** both services are linked, or the Blueprint rejects `fromGroup` on a workflow with a clear error.
 
-**Actual:** only the web service is listed. The workflow service never saw the group's variables. Nothing failed: the app's code defaults `AI_PROVIDER` to the keyless fake, so grading and the lesson agent ran on fake output in production, and the first sign was a flow run whose output said `"model": "fake@1"`. The Blueprint spec's `fromGroup` example is on a web service, and the workflow docs don't mention environment groups either way.
+**Actual:** only the web service was listed, and the workflow service didn't see the group's variables. Nothing failed: the app defaults `AI_PROVIDER` to the keyless fake, so grading and the lesson agent ran on fake output in production. The first sign was a flow run whose output said `"model": "fake@1"`. Linking the group by hand from the workflow service's Environment page worked straight away, so groups do work with workflows; only the Blueprint link was skipped. The Blueprint spec's `fromGroup` example is on a web service, and the workflow docs don't mention environment groups either way.
 
-**Suggested fix:** link groups to workflow services like any other service, or fail Blueprint validation on `fromGroup` under `type: workflow`. Either way, say in the Blueprint spec's workflow section whether env groups are supported.
+**Suggested fix:** make `fromGroup` link a group to a workflow service the way it does for a web service, or fail Blueprint validation if it can't. Say in the Blueprint spec's workflow section that env groups are supported.
 
-**Workaround in this repo:** the workflow service declares its non-secret settings directly, secrets are set in its own Environment tab, and the service logs at startup which AI provider it will use (never the key).
+**Workaround in this repo:** link the group by hand once, and the workflow service logs at startup which AI provider it will use (never the key), so a fake-in-production run shows up in the first log line.
