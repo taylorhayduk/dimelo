@@ -31,7 +31,7 @@ describe("migrate", () => {
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
          AND table_name NOT IN ('user', 'session', 'account', 'verification', 'schema_migrations') ORDER BY 1`,
     );
-    expect(rows.map((r) => r.table_name)).toEqual(["ai_usage", "attempt_events", "attempts", "cards", "facts", "lesson_results", "lessons", "rounds"]);
+    expect(rows.map((r) => r.table_name)).toEqual(["ai_usage", "attempt_events", "attempts", "cards", "facts", "lesson_results", "lesson_runs", "lessons", "rounds"]);
   });
 });
 
