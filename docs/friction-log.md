@@ -250,8 +250,8 @@ Every rough edge found while building on Render, written up like an alpha-test r
 
 **Expected:** both services listed.
 
-**Actual:** only the web service is listed. While debugging why live grading ran on the fake provider, this sent me down the wrong path: I took the group page at its word, decided the Blueprint had skipped the link, and changed `render.yaml` to work around a problem that didn't exist. The real cause was a variable's value (see below), which the group page can't show either, since values are masked until you edit.
+**Actual:** only the web service is listed. While debugging why live grading ran on the fake provider, this sent me down the wrong path: I took the group page at its word, decided the Blueprint had skipped the link, and changed `render.yaml` to work around a problem that didn't exist. The likely cause is a variable's value (see below), which the group page can't show either, since values are masked until you edit.
 
 **Suggested fix:** list workflow services in a group's Linked Services, like every other service type.
 
-**What actually made production fake:** the first version of the Blueprint declared `AI_PROVIDER: fake` in the group. I later removed it from `render.yaml` so Dashboard edits wouldn't be reset, but removing a variable from a Blueprint doesn't remove it from the group, so `fake` stayed. This repo's workflow service now logs at startup which AI provider it will use (never the key), so the first log line shows it.
+**What most likely made production fake (being confirmed):** the first version of the Blueprint declared `AI_PROVIDER: fake` in the group. I later removed it from `render.yaml` so Dashboard edits wouldn't be reset, but removing a variable from a Blueprint doesn't remove it from the group, so `fake` stayed. This repo's workflow service now logs at startup which AI provider it will use (never the key), so the first log line shows it.
