@@ -14,7 +14,8 @@ databases:
 envVarGroups:
   # Non-secret settings for the web service, which reads AI_PROVIDER only to know
   # which verb drills the card writer can handle. Nothing secret belongs here.
-  # Linked to dimelo-workflows too (by hand, see friction log #15).
+  # Linked to both services. (The group's page in the Dashboard lists only the web
+  # service; the workflow's Environment page shows the link. Friction log #15.)
   #
   # For real grading and lessons (docs/providers.md):
   #   - this group:                 AI_PROVIDER=gemini
@@ -86,9 +87,7 @@ services:
         fromDatabase:
           name: dimelo-db
           property: connectionString
-      # The shared settings. When this Blueprint was first created, Render didn't link
-      # the group to the workflow service (friction log #15); linking it by hand in the
-      # Dashboard worked. Kept here so a sync matches what's live.
+      # The shared settings.
       # For real grading and lessons, set AI_PROVIDER=gemini and GEMINI_API_KEY in this
       # service's Environment tab (service values win over the group's; never in this file).
       - fromGroup: dimelo-ai

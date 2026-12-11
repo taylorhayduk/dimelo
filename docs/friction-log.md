@@ -237,21 +237,21 @@ Every rough edge found while building on Render, written up like an alpha-test r
 
 **Suggested fix:** let `render workflows dev` run flows with the same scheduler, so the check fires locally. Or export a test context from the SDK that applies the same "blocked outside a ctx call" detection. Until then, this repo's test hands the flow a database pool that throws when it's queried outside a step.
 
-## 15. `fromGroup` on a workflow service: the Blueprint synced, but the group wasn't linked
+## 15. An environment group's Linked Services list leaves out workflow services
 
-- **Area:** Blueprints, environment groups, workflow services
-- **Status:** seen once (2026-12-10); not yet re-tested on a fresh Blueprint
+- **Area:** Dashboard, environment groups, workflow services
+- **Status:** reproduced (2026-12-10)
 
 **Steps to reproduce**
 
-1. In `render.yaml`, define an environment group and link it from both a web service and a `type: workflow` service with `- fromGroup: dimelo-ai`.
-2. Create the Blueprint. It syncs without warnings.
-3. Open the group in the Dashboard and look at **Linked Services**.
+1. In `render.yaml`, link one environment group from a web service and from a `type: workflow` service (`- fromGroup: dimelo-ai`), and sync the Blueprint.
+2. Open the workflow service's **Environment** page: the group is listed under **Linked Environment Groups**, with its variables.
+3. Open the group itself under **Environment Groups** and look at **Linked Services**.
 
-**Expected:** both services are linked, or the Blueprint rejects `fromGroup` on a workflow with a clear error.
+**Expected:** both services listed.
 
-**Actual:** only the web service was listed, and the workflow service didn't see the group's variables. Nothing failed: the app defaults `AI_PROVIDER` to the keyless fake, so grading and the lesson agent ran on fake output in production. The first sign was a flow run whose output said `"model": "fake@1"`. Linking the group by hand from the workflow service's Environment page worked straight away, so groups do work with workflows; only the Blueprint link was skipped. The Blueprint spec's `fromGroup` example is on a web service, and the workflow docs don't mention environment groups either way.
+**Actual:** only the web service is listed. While debugging why live grading ran on the fake provider, this sent me down the wrong path: I took the group page at its word, decided the Blueprint had skipped the link, and changed `render.yaml` to work around a problem that didn't exist. The real cause was a variable's value (see below), which the group page can't show either, since values are masked until you edit.
 
-**Suggested fix:** make `fromGroup` link a group to a workflow service the way it does for a web service, or fail Blueprint validation if it can't. Say in the Blueprint spec's workflow section that env groups are supported.
+**Suggested fix:** list workflow services in a group's Linked Services, like every other service type.
 
-**Workaround in this repo:** link the group by hand once, and the workflow service logs at startup which AI provider it will use (never the key), so a fake-in-production run shows up in the first log line.
+**What actually made production fake:** the first version of the Blueprint declared `AI_PROVIDER: fake` in the group. I later removed it from `render.yaml` so Dashboard edits wouldn't be reset, but removing a variable from a Blueprint doesn't remove it from the group, so `fake` stayed. This repo's workflow service now logs at startup which AI provider it will use (never the key), so the first log line shows it.

@@ -211,9 +211,9 @@ npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
         fromDatabase:
           name: dimelo-db
           property: connectionString
-      - fromGroup: dimelo-ai  # linked by hand the first time (friction #15)</code></pre>
+      - fromGroup: dimelo-ai</code></pre>
 
-<p>Workflows take no <code>plan</code>: compute is set per task in code. The shared environment group didn't get linked to the workflow service on the first sync, even though the Blueprint accepted <code>fromGroup</code>, so the live agent quietly ran on the keyless fake until I noticed. Linking it by hand fixed it (friction log #15). The web service gets <code>RENDER_API_KEY</code> as <code>sync: false</code>, so Render prompts for it once.</p>
+<p>Workflows take no <code>plan</code>: compute is set per task in code. One trap: removing a variable from <code>render.yaml</code> doesn't remove it from the group. My first Blueprint declared <code>AI_PROVIDER: fake</code>, so after I took that line out the value stayed, and the live agent quietly ran on the keyless fake until a run's output said <code>fake@1</code>. The group's page in the Dashboard also lists only the web service as linked, which sent me looking in the wrong place (friction log #15). The web service gets <code>RENDER_API_KEY</code> as <code>sync: false</code>, so Render prompts for it once.</p>
 
 <div class="callout note">
   <span class="label">Note</span>
