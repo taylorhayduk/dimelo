@@ -29,70 +29,36 @@ small{font:12px monospace;text-transform:uppercase;letter-spacing:.07em;color:#5
 <figure class="shot" hidden data-img="images/practice.png">
 <img alt="the Dímelo practice screen mid-session, a prompt on screen and a few answers still grading">
 <figcaption>
+
 </figcaption>
 </figure>
-<h3 id="why-build-it-on-render">Why build it on Render?</h3>
-<p>Speaking practice has one hard rule: the learner never waits. Each spoken answer has to be transcribed and graded by an AI model that is slow, sometimes flaky and costs money. I want one recorded grade per answer, and results can come back in any order.</p>
-<p>Building that yourself usually means a queue, a pool of workers, retry logic and a table to track half-finished work. With Render Workflows, I wrote the grading as three plain functions and Render runs them. It provides the compute, retries failed steps and saves each step's result, so a later step can retry without repeating completed steps. The same foundation runs a small AI agent that plans its own lesson.</p>
-<p>The whole app is defined in one Blueprint file. Click Deploy, paste one Render API key, and Render creates the database, the web app, the workflow service and a static site.</p>
-<h3 id="what-you-can-build">What you can build</h3>
-<p>After deploying, you'll have a working spoken language tutor. A learner sees "the house," says <em>la casa</em>, hits next and is already on the next card. Each answer becomes a workflow run that transcribes, grades and records it. Grades land in the page as each run finishes, and a miss comes back as a correction card. Ask for a lesson, and an AI agent reviews your weak spots, looks up what it needs and writes a short lesson on what you keep getting wrong.</p>
-<p>The same shape fits any app where a person acts fast and a model checks the work later: interview practice, coding drills, document review, support-ticket triage.</p>
-<h3 id="architecture">Architecture</h3>
+<h3 id="the-app-i-always-wanted">The app I always wanted</h3>
+<p>I came to Render as a newcomer with one question: how quickly can I get a real, modern AI app live, with all the infrastructure it actually needs? The fastest way to answer that was to build something I'd use every day.</p>
+<p>So I built the Spanish app I've always wanted, one that runs on evidence. I speak or type an answer, and the app grades it in the background while I move on to the next card. It keeps every result: each word, grammar point and common mistake I've gotten right or wrong. That full history matters. A simple "you know this word" flag can't tell you much, but a record of every answer gives both plain algorithms and an AI agent enough context to see exactly where I stand. From there they can estimate my level, find my gaps, and build lessons that focus on what I need to practice next.</p>
+<h3 id="four-parts-all-on-render">Four parts, all on Render</h3>
+<p>A real app like this needs four things: a web app, a server behind it, background workflows and a database. On Render, each one took minutes to stand up, and they were connected to each other from the first deploy.</p>
+<div class="table"><table>
+<thead><tr><th>What I needed</th><th>What I used on Render</th><th>Why it helped</th></tr></thead>
+<tbody>
+<tr><td>A web app and its server</td><td>Web Service (<code>dimelo-web</code>)</td><td>One Express app serves the pages, the API, sign-in and the live stream of grades. Push to GitHub and it deploys.</td></tr>
+<tr><td>Background work</td><td>Workflow (<code>dimelo-workflows</code>)</td><td>Grading and the lesson agent run here. Render handles the queue, the compute and the retries.</td></tr>
+<tr><td>A database</td><td>Render Postgres (<code>dimelo-db</code>)</td><td>It's in the same region as both services, so they reach it over Render's private network.</td></tr>
+<tr><td>A home for this page</td><td>Static Site (<code>dimelo-writeup</code>)</td><td>Plain HTML, no build step.</td></tr>
+</tbody>
+</table></div>
 <div class="diagram" role="img" aria-label="Learner sends answers to dimelo-web and receives grades. Web saves answers to Postgres and starts a workflow by ID. The workflow calls the model and writes grades to Postgres."><svg viewBox="0 0 660 255" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#6344cd"/></marker></defs>
 <g stroke="#6344cd" fill="none" marker-end="url(#arrow)"><path d="M120 65H217" marker-start="url(#arrow)"/><path d="M352 65H477"/><path d="M280 90V171"/><path d="M566 90V171" marker-start="url(#arrow)"/><path d="M520 90V195H360"/></g>
 <g fill="#fff" stroke="#bbb4cd"><rect x="16" y="40" width="104" height="50"/><rect x="217" y="40" width="135" height="50"/><rect x="477" y="40" width="168" height="50"/><rect x="205" y="171" width="155" height="50"/><rect x="533" y="171" width="112" height="50"/></g>
 <g text-anchor="middle" font-family="monospace" font-size="14"><text x="68" y="70">Learner</text><text x="284" y="70">dimelo-web</text><text x="561" y="70">dimelo-workflows</text><text x="282" y="201">dimelo-db</text><text x="589" y="201">AI / fake</text></g><g font-size="12" fill="#5337ab" text-anchor="middle"><text x="168" y="52">Speak / grade</text><text x="414" y="52">Answer ID</text><text x="225" y="137">Save answer</text><text x="439" y="184">Record grade</text><text x="604" y="124">Transcribe</text><text x="604" y="140">+ grade</text></g></svg></div>
-<h3 id="whats-included">What's included</h3>
-<div class="table"><table>
-<colgroup>
-<col style="width: 33%" />
-<col style="width: 33%" />
-<col style="width: 33%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Service</th>
-<th>Type</th>
-<th>Purpose</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>dimelo-web</code></td>
-<td>Web Service</td>
-<td>The practice app. Saves each answer and starts a workflow run, so it never waits on a model.</td>
-</tr>
-<tr class="even">
-<td><code>dimelo-workflows</code></td>
-<td>Workflow</td>
-<td>Grades every answer (transcribe, grade, record) and runs the lesson-building agent.</td>
-</tr>
-<tr class="odd">
-<td><code>dimelo-db</code></td>
-<td>Render Postgres</td>
-<td>Learners, answers, and the permanent record of every graded fact.</td>
-</tr>
-<tr class="even">
-<td><code>dimelo-writeup</code></td>
-<td>Static Site</td>
-<td>This site.</td>
-</tr>
-</tbody>
-</table></div>
-<p>Shared settings for the web and workflow services live in one environment group, <code>dimelo-ai</code>.</p>
-<h3 id="key-features">Key features</h3>
+<h3 id="one-blueprint-wires-it-together">One Blueprint wires it together</h3>
+<p>Everything lives in one file, <code>render.yaml</code>. It defines all four services, and it also connects them, which turned out to be the part that saved me the most time:</p>
 <ul>
-<li><strong>Speak and keep going.</strong> The mic stays open. Say the answer, press Space, and the next card is already there.</li>
-<li><strong>Durable background grading.</strong> Each answer is one Render Workflows run with three saved steps, each with its own retries.</li>
-<li><strong>An AI agent that runs as a workflow.</strong> Every model turn and every tool call is a saved step, so a failed lesson resumes where it stopped.</li>
-<li><strong>Grades land out of order, and that's fine.</strong> Results appear as each run finishes, not in the order you spoke.</li>
-<li><strong>Runs without an AI provider key.</strong> A built-in fake grader lets anyone deploy and try it from a fresh fork. Switch to Gemini with two settings.</li>
-<li><strong>Spending stays capped.</strong> A daily budget guard stops AI calls once the day's limit is reached.</li>
+<li><strong><code>fromDatabase</code></strong> hands the Postgres connection string to the web service and the workflow, so I never copied a URL.</li>
+<li><strong><code>generateValue</code></strong> creates the sign-in secret on first deploy.</li>
+<li><strong><code>fromGroup</code></strong> shares one environment group, <code>dimelo-ai</code>, with both services. It holds the daily AI budget, the token caps and the settings for the built-in fake grader.</li>
+<li><strong><code>sync: false</code></strong> marks the one secret Render can't create for you, a Render API key, so it asks for it once at deploy time.</li>
 </ul>
-<h3 id="see-it-run">See it run</h3>
-<h4 id="one-blueprint-four-services">1. One Blueprint, four services</h4>
-<p>The whole stack lives in <code>render.yaml</code>. This is the part that adds the workflow service:</p>
+<p>Here's the part that adds the workflow service:</p>
 <pre><code>  - type: workflow
     runtime: node
     name: dimelo-workflows
@@ -105,39 +71,48 @@ small{font:12px monospace;text-transform:uppercase;letter-spacing:.07em;color:#5
           name: dimelo-db
           property: connectionString
       - fromGroup: dimelo-ai</code></pre>
-<p>On deploy, Render asks for one value: a Render API key, so the web app can start workflow runs. Everything else, including the database connection, is wired up for you.</p>
+<p>Click Deploy, paste one key, and you get four services already talking to each other.</p>
 <figure class="shot" hidden data-img="images/blueprint-sync.png">
-<img alt="Render Dashboard, the Blueprint sync creating every Dímelo service">
+<img alt="Render Dashboard: the dimelo Blueprint with four services deployed (dimelo-writeup, dimelo-web, dimelo-workflows, dimelo-db) and the dimelo-ai environment group">
 <figcaption>
-One click creates the whole suite.
+One Blueprint: four services and one shared environment group.
 </figcaption>
 </figure>
-<h4 id="five-answers-five-workflow-runs">2. Five answers, five workflow runs</h4>
-<p>Answer five cards as fast as you can, then open <code>dimelo-workflows</code> in the Render Dashboard. Each answer has its own <code>gradeAnswer</code> run, and they finish in a different order than you started them.</p>
-<figure class="shot" hidden data-img="images/workflow-runs.png">
-<img alt="Render Dashboard, five gradeAnswer runs finishing out of order">
-<figcaption>
-Five quick answers, five runs, each finishing in its own time.
-</figcaption>
-</figure>
-<p>Starting a run from the web app is one call. It passes only the answer's ID, and a retried request with the same key gets the same run back, which helps prevent duplicate runs:</p>
+<h3 id="grading-in-the-background">Grading in the background with Render Workflows</h3>
+<p>The one hard rule of speaking practice is that the learner never waits. Grading a spoken answer means transcribing it and asking an AI model to judge it. That's slow, sometimes flaky and costs money. Each answer should be graded once, and results can come back in any order.</p>
+<p>Building that myself would have meant a queue, a pool of workers, retry logic and a table to track half-finished work. With Render Workflows, the web app saves the answer, starts a run with the answer's ID and goes straight back to the learner:</p>
 <pre><code>const { flowRunId } = await startFlow(&quot;gradeAnswer&quot;, [attempt.id], { idempotencyKey: attempt.id });</code></pre>
-<h4 id="inside-one-run-transcribe-grade-record">3. Inside one run: transcribe, grade, record</h4>
-<p>Open any run to see its steps. Each step's result is saved, so if recording fails, the retry doesn't pay for transcription again.</p>
+<p>The idempotency key means a retried request gets the same run back, so a double-click never grades an answer twice.</p>
+<p>The run itself is three plain functions. Render saves each step's result and retries a failed step on its own, so if recording fails, the retry doesn't pay for transcription again:</p>
 <pre><code>// apps/workflows/src/tasks.ts (simplified)
 export const gradeAnswer = flow({ name: &quot;gradeAnswer&quot;, timeoutSeconds: 120 }, async (ctx, attemptId) =&gt; {
   const heard = await ctx.step(&quot;transcribe&quot;, transcribeAttempt, [attemptId], { retry: AI_RETRY });
   const grade = await ctx.step(&quot;grade&quot;, gradeAttempt, [attemptId, heard], { retry: AI_RETRY });
   return ctx.step(&quot;record&quot;, recordGrade, [attemptId, grade], { retry: DB_RETRY });
 });</code></pre>
+<p>Answer five cards as fast as you can and you'll see five runs in the Dashboard, each finishing in its own time. The grades land in the page in that same order, not the order you spoke.</p>
+<figure class="shot" hidden data-img="images/workflow-runs.png">
+<img alt="Render Dashboard: the dimelo-workflows Runs page, 107 runs over the week with 106 succeeded, listing gradeAnswer flows and a generateCards task with their cost and duration">
+<figcaption>
+Every answer is its own run, with its own cost and duration.
+</figcaption>
+</figure>
 <figure class="shot" hidden data-img="images/flow-steps.png">
 <img alt="Render Dashboard, one gradeAnswer run showing its transcribe, grade and record steps">
 <figcaption>
 Each step shows its own attempts and saved result.
 </figcaption>
 </figure>
-<h4 id="an-agent-run-every-turn-is-a-step">4. An agent run: every turn is a step</h4>
-<p>Grading always runs the same three steps. The lesson builder is different: it's an agent. A model gets three tools (your weak spots, a word and grammar lookup, and web search) and up to six turns, and it decides for itself what to call. On Render Workflows, every model turn and tool call is its own step. You can watch the agent work in the Dashboard, and a failed run picks up at the turn where it stopped.</p>
+<p>What I liked most: retries are one setting per step, every run is visible step by step without any logging work on my part, and I'm billed for the compute a run uses. A run that mostly waits on a model costs very little.</p>
+<h3 id="an-agent-that-plans-its-own-lesson">An agent that plans its own lesson</h3>
+<p>Grading always runs the same three steps. Lessons are different, and that's where an agent fits. When you ask for a lesson, a model gets three tools and up to six turns:</p>
+<ul>
+<li><strong><code>getWeakSpots</code></strong> pulls the items you keep missing, with what you said instead.</li>
+<li><strong><code>lookupCorpus</code></strong> looks up words and grammar rules.</li>
+<li><strong><code>webSearch</code></strong> finds a real example or a memory trick.</li>
+</ul>
+<p>The model decides what to call, in what order and when it's done. One lesson might check weak spots, look up two words and search for a memory trick. Another might check weak spots and go straight to writing. That flexibility is what makes the lessons feel personal.</p>
+<p>It runs on the same workflow service, with no new infrastructure. Every model turn and every tool call is its own step, so I can watch the agent think in the Dashboard. If a run fails halfway, it picks up at the turn where it stopped and doesn't pay again for the turns it already finished.</p>
 <figure class="shot" hidden data-img="images/agent-run.png">
 <img alt="Render Dashboard, a buildLesson run with its think and tool steps">
 <figcaption>
@@ -150,21 +125,17 @@ The agent's turns and tool calls, step by step.
 A live run: two tool turns, then the lesson. It cost $0.0016.
 </figcaption>
 </figure>
-<h3 id="use-cases">Use cases</h3>
-<ul>
-<li>A language teacher prototypes spoken homework that gets graded in the background</li>
-<li>A developer learns Render Workflows from a working app instead of a hello-world</li>
-<li>A product team adds "act now, AI checks later" to an existing app</li>
-<li>An AI engineer runs a tool-using agent with saved steps and retries, without building a job queue</li>
-</ul>
-<h3 id="next-steps">Next steps</h3>
+<h3 id="try-it-yourself">Try it yourself</h3>
 <ol type="1">
-<li><strong>Deploy to Render.</strong> Click the button and paste a Render API key when asked. You should see the database, web service, workflow service and a static site go live.</li>
-<li><strong>Answer five cards quickly.</strong> Open <code>dimelo-web</code>, sign up and practice. You should see each card's grade land a moment later, sometimes out of order.</li>
+<li><strong>Deploy to Render.</strong> Click the button and paste a Render API key when asked. You should see the database, web service, workflow service and static site go live. It runs with no AI keys: a built-in fake grader stands in until you add one.</li>
+<li><strong>Answer five cards quickly.</strong> Open <code>dimelo-web</code>, sign up and practice. You should see each grade land a moment later, sometimes out of order.</li>
 <li><strong>Watch the runs.</strong> Open <code>dimelo-workflows</code> in the Dashboard. You should see one <code>gradeAnswer</code> run per answer, each with three completed steps.</li>
 <li><strong>Build a lesson.</strong> Open <code>/lesson</code> and click <strong>Build me a lesson</strong>. You should see the agent's tool calls, then a short lesson, and a <code>buildLesson</code> run in the Dashboard.</li>
 <li><strong>Switch to real AI.</strong> Set <code>AI_PROVIDER=gemini</code> and <code>GEMINI_API_KEY</code> on <code>dimelo-workflows</code>, and <code>AI_PROVIDER=gemini</code> on the <code>dimelo-ai</code> group. You should see real transcripts and grades, capped by the daily budget.</li>
 </ol>
+<h3 id="the-nerdy-part">The nerdy part: a ledger of every answer</h3>
+<p>Under all of this is one Postgres table, and it's my favorite part of the app. Every graded answer becomes one or more facts: the word or grammar point, right or wrong, the mistake tags, what I actually said and which grader judged it. The table is append-only. A trigger refuses updates, so nothing is ever overwritten.</p>
+<p>Everything else is computed from that history: mastery levels, when to review a word next, weak spots and my level estimate. Mastery is a fold over the facts, and it's a monoid. Each fact maps every mastery level to the next one, so combining facts just means composing those maps. That means you can fold any slice of the ledger on its own, such as a day, a snapshot or a parallel chunk, combine the pieces and get exactly what a full replay gives. If I change the scoring rules tomorrow, I replay the ledger and every learner's progress updates. A structured but flexible record of every answer is much richer than a progress flag, and on Render it's just a plain Postgres table.</p>
 </article></main><main id="feedback" data-title="Feedback for Render"><article><small>Developer experience</small><h1>Feedback for Render</h1><p><strong>I loved building on Render.</strong> In a few hours, spread across a few days, I went from an empty repo to a live app with a web service, a workflow, Postgres and a static site, all from one Blueprint. Render Workflows was exactly the right tool for "act now, grade later": I wrote three steps, called <code>startFlow</code>, and Render took care of the queues and workers. Knowing those concepts helped, but I never had to build or run them.</p>
 <p>Here are the few places I got stuck, and one thing I wish more people knew about.</p>
 <h3 id="where-i-got-stuck">Where I got stuck</h3>
