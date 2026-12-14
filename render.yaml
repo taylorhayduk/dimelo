@@ -92,19 +92,7 @@ services:
       # service's Environment tab (service values win over the group's; never in this file).
       - fromGroup: dimelo-ai
 
-  # "How I built and deployed this" tutorial, built from docs/ with VitePress.
-  - type: web
-    runtime: static
-    name: dimelo-docs
-    rootDir: apps/site                 # monorepo: commands run from here
-    buildCommand: npm ci && npm run build
-    staticPublishPath: .vitepress/dist # relative to rootDir
-    buildFilter:
-      paths:                           # always relative to the repo root
-        - apps/site/**
-        - docs/**                      # content lives outside rootDir
-
-  # "How I built Dímelo on Render": the write-up, plain HTML. No build step.
+  # Taylor's application site and the Dímelo write-up, plain HTML. No build step.
   - type: web
     runtime: static
     name: dimelo-writeup

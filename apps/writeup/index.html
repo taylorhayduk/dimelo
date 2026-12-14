@@ -1,325 +1,321 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Build a speak-now, grade-later app with Render Workflows</title>
-  <meta name="description" content="Tutorial: run slow AI grading in the background with Render Workflows. Save the answer, start a durable flow with only an ID, retry each step, write results exactly once, and deploy the whole suite from one Blueprint with no AI keys." />
-  <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-<header class="top">
-  <a class="brand" href="index.html">Dímelo</a>
-  <nav class="tabs" aria-label="Sections">
-    <a href="index.html" aria-current="page">Here's my work</a>
-    <a href="feedback.html">Here's my feedback</a>
-  </nav>
-</header>
-
-<section class="hero">
-  <div class="wrap">
-    <p class="eyebrow">Tutorial · Render Workflows</p>
-    <h1>Build a speak-now, grade-later app with Render Workflows</h1>
-    <p class="lede">Let users act instantly while slow, flaky AI work (transcription, then LLM grading) runs in durable background flows that retry on their own and write each result exactly once.</p>
-    <div class="meta"><span>⏱ 25 min</span><span>Node.js + TypeScript</span><span>Free plans, no AI keys needed</span></div>
-    <div class="actions">
-      <a href="https://render.com/deploy?repo=https://github.com/taylorhayduk/dimelo"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render" height="40" /></a>
-      <a class="button alt" href="https://github.com/taylorhayduk/dimelo">View the code</a>
-    </div>
-  </div>
-</section>
-
-<main>
-<div class="wrap">
-
-<h2 id="what-youll-build">What you'll build</h2>
-
-<p>Dímelo, a spoken language trainer. A learner sees "the house", says <em>la casa</em>, presses Space, and the next prompt is already on screen. Each answer starts a <code>gradeAnswer</code> flow on Render Workflows that transcribes the clip, grades it, and appends the results to an append-only ledger in Postgres. Grades land back in the page as they finish, often out of order.</p>
-
-<figure>
-  <img src="images/out-of-order.svg" alt="Timeline: five answers spoken a second apart, each with its own run, finishing in the order 2, 1, 4, 3, 5" />
-  <figcaption>Five quick answers, five flow runs, grades landing in completion order.</figcaption>
-</figure>
-
-<p>Then you'll add a small agent on the same foundation: <code>buildLesson</code>, a flow where a model picks its own tools (your weak spots, corpus lookups, web search) and writes a lesson on what you keep getting wrong. Every model turn and tool call is a durable step.</p>
-
-<p>The same shape fits any app where a person acts fast and a model checks their work later: interview practice, code katas, document review, support-ticket triage.</p>
-
-<table>
-  <thead><tr><th>Service</th><th>Render type</th><th>Role</th></tr></thead>
-  <tbody>
-    <tr><td><code>dimelo-web</code></td><td>Web Service</td><td>Saves each answer and starts a flow run. Never calls a model.</td></tr>
-    <tr><td><code>dimelo-workflows</code></td><td>Workflow</td><td><code>gradeAnswer</code> flow (transcribe → grade → record), the <code>buildLesson</code> agent flow, and the <code>generateCards</code> task.</td></tr>
-    <tr><td><code>dimelo-db</code></td><td>Postgres</td><td>Attempts, the append-only <code>facts</code> ledger, AI spend.</td></tr>
-    <tr><td><code>dimelo-docs</code>, <code>dimelo-writeup</code></td><td>Static Sites</td><td>Tutorial, build log, friction log, and this page.</td></tr>
-  </tbody>
-</table>
-
-<h2 id="before-you-start">Before you start</h2>
-
-<ul>
-  <li>A Render account and a fork of <a href="https://github.com/taylorhayduk/dimelo">taylorhayduk/dimelo</a>.</li>
-  <li>A Render API key with <strong>Workflows: Read</strong> and <strong>Run workflow tasks: Run</strong> (Account Settings → API Keys). The web service uses it to start runs.</li>
-  <li>For local development: Node 22+, Docker, and the <a href="https://render.com/docs/cli">Render CLI</a> 2.35.0 or later.</li>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home | Taylor Hayduk</title><style>*{box-sizing:border-box}body{margin:auto;width:min(91%,1320px);color:#0d0d0d;font:18px/1.55 PPNeueMontreal,"Helvetica Neue",Arial,sans-serif;--rule:1px solid #dfdfe3}header,footer,nav,.actions,.controls,.time{display:flex;align-items:center}header,footer{justify-content:space-between;padding:21px 0;border-bottom:var(--rule);font-size:14px}footer{border-top:var(--rule);padding:30px 0}nav{gap:32px}a{color:#5330c6;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:4px}header a{color:inherit}.brand{font-size:22px;letter-spacing:-1px;font-weight:600}nav [aria-current=page]:not(.btn){box-shadow:0 2px #7553ff}.btn,#dimelo article>p:nth-of-type(2) a{background:#0d0d0d;color:white;border:1px solid #0d0d0d;border-radius:2px;font-size:14px;padding:9px 15px;display:inline-block;font-weight:500}.white,#dimelo article>p:nth-of-type(2) a+a{background:white;color:#111}.btn:hover,#dimelo article>p:nth-of-type(2) a:hover{background:#5b36ce;color:white;text-decoration:none}.actions{gap:10px;margin-top:28px;flex-wrap:wrap}.hero{display:grid;grid-template-columns:44% 53%;gap:3%;align-items:center;padding:clamp(42px,5vw,88px) 0}.hero p{max-width:47ch}.sky{background:radial-gradient(ellipse at 60% 60%,var(--haze,#393767),transparent 70%),linear-gradient(var(--top,#111124),var(--bottom,#1e1f40));position:relative;isolation:isolate;overflow:hidden;color:var(--ink,#fff);padding:22px 0 19px}figure{margin:0}#model{display:block;width:100%;cursor:grab;touch-action:pan-y}#model:active{cursor:grabbing}.controls{justify-content:center;gap:7px}.time,button{background:#ffffff18;border:1px solid currentColor;color:inherit;border-radius:2px;font:18px Arial;height:36px;padding:0 10px;gap:8px}button,input{cursor:pointer;accent-color:#ad99ff}input{width:clamp(72px,9vw,150px)}figcaption{text-align:center;margin-top:12px;font:12px/1.4 monospace}
+small{font:12px monospace;text-transform:uppercase;letter-spacing:.07em;color:#5b36ce}h1,h2,h3,h4{font-weight:500;letter-spacing:-.03em;line-height:1.06;text-wrap:balance}h1{font-size:clamp(49px,5.5vw,80px);margin:24px 0}.hero h1{line-height:1}.lead{font-size:clamp(22px,1.8vw,29px);line-height:1.22;letter-spacing:-.025em;color:black}p,li{color:#4d4d4d}strong{color:#111}section{border-top:var(--rule);display:grid;grid-template-columns:35% 58%;gap:7%;padding:64px 0}h2{font-size:clamp(34px,3.25vw,52px);margin:0}section p:first-child,ul{margin-top:0}section ul{list-style:none;padding:0}li{margin-bottom:20px}article{max-width:875px;margin:70px auto 100px}article h1{font-size:clamp(43px,5vw,70px)}article>p:first-of-type{font-size:22px;line-height:1.4}h3{font-size:34px;border-top:var(--rule);padding-top:38px;margin:50px 0 22px}h4{font-size:25px;margin:40px 0 12px}.table,.diagram,pre{overflow:auto}table{border-collapse:collapse;font-size:16px}th,td{padding:12px;text-align:left;border-bottom:var(--rule)}.diagram{background:#f6f5fb}.diagram svg{width:100%;min-width:510px}pre{padding:20px;background:#141323;color:#dcd5ff;font:14px/1.7 monospace}pre button{display:block;margin:0 0 10px auto;font-size:13px;height:28px}code{font-size:.9em}img{max-width:100%}#contact article{min-height:54vh}#contact p a{overflow-wrap:anywhere}#contact li{margin-bottom:12px}
+@media(max-width:850px){.hero,section{display:block}.sky{margin-top:36px}.hero p{max-width:none}section{padding:36px 0}h2{margin-bottom:24px}header{flex-wrap:wrap;gap:16px}nav{gap:14px;font-size:13px}body{font-size:17px}article{margin-top:42px}}
+@media(max-width:650px){nav{width:100%;justify-content:space-between;gap:5px;font-size:clamp(10px,3vw,14px)}nav .btn{font-size:inherit;padding:7px}header{padding:14px 0}.actions .btn{padding:9px 10px;font-size:13px}figcaption{font-size:10px}.controls{gap:4px}.time,button{padding:0 7px}}
+#stars{position:absolute;inset:0;pointer-events:none;z-index:-1}#stars i{position:absolute;border-radius:50%;background:white}#stars em{position:absolute;color:#ffdfa0;font-style:normal}#stars > .atl-spark, #model g.atl-spark{animation:atlTwinkle 2.7s ease-in-out infinite alternate}.atl-phase1{animation-delay:-1s!important}.atl-phase2{animation-delay:-2s!important}.atl-phase3{animation-delay:-3s!important}@keyframes atlTwinkle{from{opacity:.38}to{opacity:1}}.paused #stars > .atl-spark, .paused #model g.atl-spark{animation:none}
+@media(prefers-reduced-motion:reduce){#stars>.atl-spark,#model g.atl-spark{animation:none}}
+</style><body><header><a class="brand" href="#home">Taylor Hayduk</a><nav><a href="#home" class="">Home</a><a href="#dimelo" class="">Dímelo on Render</a><a href="#feedback" class="">Feedback for Render</a><a href="#contact" class="btn">Contact ↗</a></nav></header><main id="home" data-title="Home"><div class="hero"><div><small>Staff DX Engineer</small><h1>Hi Render team.<br>I'm Taylor.</h1><p class="lead">I'm applying to be your Staff DX Engineer.</p><p>I'm a builder, a tinkerer and a creative. I'm happiest building small projects and learning along the way.</p>
+<p>In ten years of building software, I've started scrappy startups and led teams at scaling companies. My favorite place to be is in the middle of the creative process, taking something new from an idea to a thing people use.</p>
+<div class="actions"><a class="btn" href="#dimelo">Dímelo on Render</a><a class="btn white" href="#feedback">Feedback for Render</a></div></div><div class="sky"><div id="stars"></div><figure><svg xmlns="http://www.w3.org/2000/svg" id="model" viewBox="0 0 800 700" tabindex="0" role="group" aria-label="Christmas in Atlanta. Drag or use left and right arrows to rotate."><g id="ground"></g><g id="back"></g><g id="city"></g><g id="front"></g></svg>
+<div class="controls"><button id="left" aria-label="Rotate left">↶</button><button id="right" aria-label="Rotate right">↷</button><label class="time">☾<input id="time" type="range" min="0" max="100" value="0" aria-label="Night to day">☀</label><button id="play" aria-label="Pause animation">Ⅱ</button></div><figcaption>Atlanta, GA · Drag to rotate &nbsp; · &nbsp; Slide from night to day</figcaption></figure></div></div><section><h2>Dímelo: the language app I always wanted</h2><div><p>I learn by getting my hands dirty, so what better way to dive into Render than building the language-learning app I've always wanted directly on top of it. I'm a data nerd, so I didn't just want to practice Spanish. I wanted real data on what to work on next.</p>
+<p>Render Workflows made the app come to life. I wanted to produce Spanish quickly without waiting on a grader, and Workflows gave me exactly what I needed to grade in the background. I didn't run a queue, manage workers or write retry code. Render did that part.</p>
+<p>It's now a fully working demo. It's scrappy and incomplete, but it proves how powerful Render is, and why I'd love to help other builders see it. The best review so far: when I showed it to my wife, she immediately asked for access.</p>
+<p><a href="#dimelo">See how I built Dímelo →</a> · <a href="#feedback">Read my feedback →</a></p>
+</div></section><section><h2>Things I've built</h2><div><ul>
+<li><strong>Interactive demos for high-traffic websites.</strong> I led a team of five engineers rebuilding a visual editor for product demos that customers embed on their own sites. We built the analytics too, planned for bursts of traffic and took care to protect visitor privacy.</li>
+<li><strong>A typed API for legacy records.</strong> I built a typed service over loosely structured JSON records. I checked it against live traffic, to catch fields that might otherwise go missing.</li>
+<li><strong>Optometry billing, from scratch.</strong> As a founder, I built insurance eligibility and claims software and signed two paying practices. It taught me the question I still ask after shipping: what did you get to stop doing?</li>
 </ul>
-
-<div class="callout note">
-  <span class="label">Note</span>
-  <p>No AI keys are needed. With <code>AI_PROVIDER</code> unset, a built-in fake grader simulates a learner and takes 0.8 to 4 seconds per answer, so the out-of-order demo works on a fresh fork.</p>
-</div>
-
-<div class="wide">
-  <figure>
-    <img src="images/architecture.svg" alt="Architecture: browser to web service, web service saves an attempt in Postgres and starts a gradeAnswer flow with the attempt ID, the flow transcribes, grades and records facts into Postgres over the private network" />
-    <figcaption>One answer's path, numbered in order.</figcaption>
-  </figure>
-</div>
-
-<h2 class="step-h" id="step-1"><span class="num">1</span>Deploy the Blueprint</h2>
-
-<p>Click <strong>Deploy to Render</strong> above, or in the Dashboard choose <strong>New → Blueprint</strong> and select your fork. Render reads <code>render.yaml</code> and asks for one value, <code>RENDER_API_KEY</code>.</p>
-
-<p><strong>Expected:</strong> Render creates the web service, the workflow service, Postgres, two static sites and the <code>dimelo-ai</code> environment group. The web service runs migrations on start, then passes its <code>/healthz</code> check.</p>
-
-<figure class="shot">
-  <img src="images/blueprint-sync.png" alt="Render Dashboard: Blueprint sync creating every Dímelo service" onerror="this.parentElement.classList.add('missing')" />
-  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>Blueprint sync creating every service<code>apps/writeup/images/blueprint-sync.png</code></div>
-  <figcaption>One sync creates the whole suite.</figcaption>
-</figure>
-
-<h2 class="step-h" id="step-2"><span class="num">2</span>Save the answer, then start a flow with only its ID</h2>
-
-<p>The request path does two things: save the answer as a <code>pending</code> attempt, then start a flow run. It never waits for a model. Pass the attempt ID, not the audio. Run arguments are capped at 4 MB, and they're visible in run history.</p>
-
-<span class="file">apps/web/src/grading.ts (types trimmed)</span>
-<pre><code>export async function startGrading(pool, startFlow, attempt) {
-  // Same key on a retried request returns the same run: an answer is never graded twice.
-  // A failed answer graded again gets a new key, so it gets a new run.
-  const idempotencyKey = attempt.failures ? `${attempt.id}:again${attempt.failures}` : attempt.id;
-  try {
-    const { flowRunId } = await startFlow("gradeAnswer", [attempt.id], { idempotencyKey });
-    await setAttemptRun(pool, attempt.id, flowRunId);
-    return flowRunId;
-  } catch (err) {
-    // Nothing will grade it: say so now rather than leave it pending forever.
-    await markFailed(pool, attempt.id, (err as Error).message);
-    throw err;
-  }
-}</code></pre>
-
-<p><code>startFlow</code> wraps the SDK call. The run API's rate limit returns HTTP 429 without queueing the request, so it retries 429s with exponential backoff and jitter. The idempotency key makes those retries safe.</p>
-
-<span class="file">apps/web/src/workflows.ts (excerpt)</span>
-<pre><code>const run = await withBackoff(
-  () =&gt; render().workflows.startFlow(`${slug}/${name}`, args, opts),
-  attempts,
-);
-
-// in withBackoff: only 429 is retried
-if (status !== 429 || i &gt;= attempts - 1) throw err;
-await new Promise((r) =&gt; setTimeout(r, 2 ** i * 500 + Math.random() * 250));</code></pre>
-
-<div class="callout tip">
-  <span class="label">Tip</span>
-  <p>Create the <code>Render</code> client on first use, not at module load. <code>new Render()</code> throws without <code>RENDER_API_KEY</code>, which breaks every test and script that imports the module.</p>
-</div>
-
-<h2 class="step-h" id="step-3"><span class="num">3</span>Define the flow: one step per external call</h2>
-
-<p>A flow is a sequence of steps whose results Render persists. If <code>record</code> fails, a retry doesn't pay for <code>transcribe</code> again. Give each step its own retry policy: model calls get longer waits than database writes.</p>
-
-<span class="file">apps/workflows/src/tasks.ts (types trimmed)</span>
-<pre><code>import { flow, StepError, type FlowContext, type Retry } from "@renderinc/sdk/workflows";
-
-const AI_RETRY: Retry = { maxRetries: 3, waitDurationMs: 1000, backoffScaling: 2 };
-const DB_RETRY: Retry = { maxRetries: 3, waitDurationMs: 500, backoffScaling: 2 };
-
-export const gradeAnswer = flow({ name: "gradeAnswer", timeoutSeconds: 120 }, gradeAnswerBody);
-
-async function gradeAnswerBody(ctx: FlowContext, attemptId: string) {
-  try {
-    const { transcript, grade: heard } = await ctx.step("transcribe",
-      (id) =&gt; handlers.transcribeAttempt(db(), ai(), id), [attemptId], { retry: AI_RETRY });
-    const grade = await ctx.step("grade",
-      (id, t, h) =&gt; handlers.gradeAttempt(db(), ai(), id, t, h), [attemptId, transcript, heard ?? null], { retry: AI_RETRY });
-    const saved = await ctx.step("record",
-      (id, g) =&gt; handlers.recordGrade(db(), id, g), [attemptId, grade], { retry: DB_RETRY });
-    return { attemptId, correct: grade.correct, ...saved };
-  } catch (err) {
-    if (!(err instanceof StepError)) throw err;
-    // Out of retries: mark the attempt failed so the UI stops waiting.
-    await ctx.step("markFailed", (id, msg) =&gt; handlers.failAttempt(db(), id, msg), [attemptId, err.message], { retry: DB_RETRY });
-    return { attemptId, failed: true, error: err.message };
-  }
-}</code></pre>
-
-<p>Two rules keep the side effects safe:</p>
-<ul>
-  <li><strong>Write exactly once.</strong> <code>record</code> appends the facts and moves the attempt from <code>pending</code> to <code>graded</code> in one transaction, and only a pending attempt can move. A replayed step writes nothing.</li>
-  <li><strong>Throw only what a retry can fix.</strong> A network blip should throw and retry. An unknown item ID should return a reason instead, because retrying a bad ID just burns time.</li>
+</div></section><section><h2>How I work</h2><div><ul>
+<li><strong>People first.</strong> I start by sitting with the people who have the problem until I understand exactly what needs solving.</li>
+<li><strong>Then I go make something.</strong> With the problem clear, I go off and get creative: a draft, a demo, a rough first cut.</li>
+<li><strong>Then we roast it.</strong> I bring it back to a small group and ask them to tear it apart. It's much cheaper to hear the hard feedback in a room of five than after it ships, so what we put out is our best work.</li>
+<li><strong>Feedback is a team sport.</strong> I do my best work where everyone feels comfortable giving and getting honest feedback, however blunt, because learning from each other is the fastest way to grow.</li>
 </ul>
-
-<figure class="shot">
-  <img src="images/flow-steps.png" alt="Render Dashboard: one gradeAnswer run with transcribe, grade and record steps" onerror="this.parentElement.classList.add('missing')" />
-  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>One gradeAnswer run: transcribe, grade, record<code>apps/writeup/images/flow-steps.png</code></div>
-  <figcaption>Each step shows its own attempts and saved result.</figcaption>
+</div></section><section><h2>About me</h2><div><p>Family is what I'm proudest of. I love the outdoors, traveling and exploring the world, near and far, and I can't wait to explore it with my six-month-old son as he grows. Tech is my nerdy side, and it comes from the same place: wanting to be creative and try new things.</p>
+<p><a href="#contact">Get in touch →</a></p>
+</div></section></main><main id="dimelo" data-title="Dímelo on Render"><article><small>Project walkthrough</small><h1>Dímelo: a spoken Spanish tutor on Render Workflows</h1><p>Speak an answer and keep going. Render Workflows grades it in the background, and an AI agent turns your mistakes into a lesson. One Blueprint deploys it all.</p>
+<p><a href="https://render.com/deploy?repo=https://github.com/taylorhayduk/dimelo">Deploy to Render</a> · <a href="https://dimelo-web.onrender.com">Try the live app</a> · <a href="https://github.com/taylorhayduk/dimelo">View the code</a></p>
+<figure class="shot" hidden data-img="images/practice.png">
+<img alt="the Dímelo practice screen mid-session, a prompt on screen and a few answers still grading">
+<figcaption>
+</figcaption>
 </figure>
-
-<h2 class="step-h" id="step-4"><span class="num">4</span>Store facts, not scores</h2>
-
-<p>One spoken sentence tests several things at once, so the grader returns one verdict per item, and <code>record</code> writes one row per item and skill:</p>
-
-<figure>
-  <img src="images/facts.svg" alt="The answer 'Quiero la casa rojo' becomes four facts: querer form correct, casa recall correct, adjective position correct, rojo agreement wrong with a gender tag" />
-  <figcaption>Three things right, and one specific thing wrong.</figcaption>
-</figure>
-
-<p>The <code>facts</code> table is append-only, enforced in Postgres: a trigger refuses <code>UPDATE</code> and <code>TRUNCATE</code>, and <code>DELETE</code> works only in a transaction that opts in. Everything else, including what to study next, is a pure function of the ledger: <code>schedule(corpus, facts, now)</code> has no clock, no randomness and no I/O, so any deck can be rebuilt and explained from facts alone.</p>
-
-<h2 class="step-h" id="step-5"><span class="num">5</span>Run it locally</h2>
-
-<pre><code>cp .env.example .env
-npm install
-npm run db:setup          # Postgres in Docker on port 54329, then migrations
-npm run dev:workflows     # terminal 1: render workflows dev on localhost:8120
-npm run dev:web           # terminal 2: http://localhost:3000</code></pre>
-
-<p><strong>Expected:</strong> sign up at <code>localhost:3000</code>, answer a card, and the workflow terminal logs a run for it.</p>
-
-<div class="callout warn">
-  <span class="label">Warning</span>
-  <p>The local task server runs tasks but not flows yet. Keep the flow body a plain function and register a task twin (<code>gradeAnswerLocal</code>) that runs the same steps through an inline <code>FlowContext</code>. The web service starts the twin when <code>RENDER_USE_LOCAL_DEV=true</code>. On Render, the real flow runs.</p>
-</div>
-
-<h2 class="step-h" id="step-6"><span class="num">6</span>Declare the workflow in the Blueprint</h2>
-
-<span class="file">render.yaml (excerpt)</span>
+<h3 id="why-build-it-on-render">Why build it on Render?</h3>
+<p>Speaking practice has one hard rule: the learner never waits. Each spoken answer has to be transcribed and graded by an AI model that is slow, sometimes flaky and costs money. I want one recorded grade per answer, and results can come back in any order.</p>
+<p>Building that yourself usually means a queue, a pool of workers, retry logic and a table to track half-finished work. With Render Workflows, I wrote the grading as three plain functions and Render runs them. It provides the compute, retries failed steps and saves each step's result, so a later step can retry without repeating completed steps. The same foundation runs a small AI agent that plans its own lesson.</p>
+<p>The whole app is defined in one Blueprint file. Click Deploy, paste one Render API key, and Render creates the database, the web app, the workflow service and a static site.</p>
+<h3 id="what-you-can-build">What you can build</h3>
+<p>After deploying, you'll have a working spoken language tutor. A learner sees "the house," says <em>la casa</em>, hits next and is already on the next card. Each answer becomes a workflow run that transcribes, grades and records it. Grades land in the page as each run finishes, and a miss comes back as a correction card. Ask for a lesson, and an AI agent reviews your weak spots, looks up what it needs and writes a short lesson on what you keep getting wrong.</p>
+<p>The same shape fits any app where a person acts fast and a model checks the work later: interview practice, coding drills, document review, support-ticket triage.</p>
+<h3 id="architecture">Architecture</h3>
+<div class="diagram" role="img" aria-label="Learner sends answers to dimelo-web and receives grades. Web saves answers to Postgres and starts a workflow by ID. The workflow calls the model and writes grades to Postgres."><svg viewBox="0 0 660 255" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#6344cd"/></marker></defs>
+<g stroke="#6344cd" fill="none" marker-end="url(#arrow)"><path d="M120 65H217" marker-start="url(#arrow)"/><path d="M352 65H477"/><path d="M280 90V171"/><path d="M566 90V171" marker-start="url(#arrow)"/><path d="M520 90V195H360"/></g>
+<g fill="#fff" stroke="#bbb4cd"><rect x="16" y="40" width="104" height="50"/><rect x="217" y="40" width="135" height="50"/><rect x="477" y="40" width="168" height="50"/><rect x="205" y="171" width="155" height="50"/><rect x="533" y="171" width="112" height="50"/></g>
+<g text-anchor="middle" font-family="monospace" font-size="14"><text x="68" y="70">Learner</text><text x="284" y="70">dimelo-web</text><text x="561" y="70">dimelo-workflows</text><text x="282" y="201">dimelo-db</text><text x="589" y="201">AI / fake</text></g><g font-size="12" fill="#5337ab" text-anchor="middle"><text x="168" y="52">Speak / grade</text><text x="414" y="52">Answer ID</text><text x="225" y="137">Save answer</text><text x="439" y="184">Record grade</text><text x="604" y="124">Transcribe</text><text x="604" y="140">+ grade</text></g></svg></div>
+<h3 id="whats-included">What's included</h3>
+<div class="table"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Service</th>
+<th>Type</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>dimelo-web</code></td>
+<td>Web Service</td>
+<td>The practice app. Saves each answer and starts a workflow run, so it never waits on a model.</td>
+</tr>
+<tr class="even">
+<td><code>dimelo-workflows</code></td>
+<td>Workflow</td>
+<td>Grades every answer (transcribe, grade, record) and runs the lesson-building agent.</td>
+</tr>
+<tr class="odd">
+<td><code>dimelo-db</code></td>
+<td>Render Postgres</td>
+<td>Learners, answers, and the permanent record of every graded fact.</td>
+</tr>
+<tr class="even">
+<td><code>dimelo-writeup</code></td>
+<td>Static Site</td>
+<td>This site.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Shared settings for the web and workflow services live in one environment group, <code>dimelo-ai</code>.</p>
+<h3 id="key-features">Key features</h3>
+<ul>
+<li><strong>Speak and keep going.</strong> The mic stays open. Say the answer, press Space, and the next card is already there.</li>
+<li><strong>Durable background grading.</strong> Each answer is one Render Workflows run with three saved steps, each with its own retries.</li>
+<li><strong>An AI agent that runs as a workflow.</strong> Every model turn and every tool call is a saved step, so a failed lesson resumes where it stopped.</li>
+<li><strong>Grades land out of order, and that's fine.</strong> Results appear as each run finishes, not in the order you spoke.</li>
+<li><strong>Runs without an AI provider key.</strong> A built-in fake grader lets anyone deploy and try it from a fresh fork. Switch to Gemini with two settings.</li>
+<li><strong>Spending stays capped.</strong> A daily budget guard stops AI calls once the day's limit is reached.</li>
+</ul>
+<h3 id="see-it-run">See it run</h3>
+<h4 id="one-blueprint-four-services">1. One Blueprint, four services</h4>
+<p>The whole stack lives in <code>render.yaml</code>. This is the part that adds the workflow service:</p>
 <pre><code>  - type: workflow
     runtime: node
     name: dimelo-workflows
     region: oregon            # same region as Postgres: private network
     buildCommand: npm ci
     startCommand: npm start -w @dimelo/workflows
-    buildFilter:
-      paths:
-        - apps/workflows/**
-        - packages/**
-        - package-lock.json
     envVars:
-      - key: DATABASE_URL     # internal URL
+      - key: DATABASE_URL
         fromDatabase:
           name: dimelo-db
           property: connectionString
       - fromGroup: dimelo-ai</code></pre>
-
-<p>Workflows take no <code>plan</code>: compute is set per task in code. One trap: removing a variable from <code>render.yaml</code> doesn't remove it from the group. My first Blueprint declared <code>AI_PROVIDER: fake</code>, so after I took that line out the value stayed, and the live agent quietly ran on the keyless fake until a run's output said <code>fake@1</code>. The group's page in the Dashboard also lists only the web service as linked, which sent me looking in the wrong place (friction log #15). The web service gets <code>RENDER_API_KEY</code> as <code>sync: false</code>, so Render prompts for it once.</p>
-
-<div class="callout note">
-  <span class="label">Note</span>
-  <p>Leave values you expect people to change in the Dashboard (like <code>AI_PROVIDER</code>) out of <code>render.yaml</code> and default them in code. A value declared in the Blueprint overwrites Dashboard edits on the next sync.</p>
-</div>
-
-<h2 class="step-h" id="step-7"><span class="num">7</span>Watch five answers land out of order</h2>
-
-<p>Open your <code>dimelo-web</code> URL, sign up, and start Practice in Speak mode. Answer five cards as fast as you can: say it, press Space, repeat. Keep the Dashboard open on <code>dimelo-workflows</code>.</p>
-
-<p><strong>Expected:</strong> five <code>gradeAnswer</code> runs, three steps each, finishing in a different order than you started them. The "grading" count drops as each run completes, and a miss comes back as a correction card a moment later.</p>
-
-<figure class="shot">
-  <img src="images/workflow-runs.png" alt="Render Dashboard: five gradeAnswer runs finishing out of order" onerror="this.parentElement.classList.add('missing')" />
-  <div class="ph"><b>📸</b><strong>Screenshot to come</strong>Five gradeAnswer runs finishing out of order<code>apps/writeup/images/workflow-runs.png</code></div>
-  <figcaption>The out-of-order story, from the Render side.</figcaption>
+<p>On deploy, Render asks for one value: a Render API key, so the web app can start workflow runs. Everything else, including the database connection, is wired up for you.</p>
+<figure class="shot" hidden data-img="images/blueprint-sync.png">
+<img alt="Render Dashboard, the Blueprint sync creating every Dímelo service">
+<figcaption>
+One click creates the whole suite.
+</figcaption>
 </figure>
-
-<h2 class="step-h" id="step-8"><span class="num">8</span>Add an agent: a tool loop where every turn is a step</h2>
-
-<p>Grading is a pipeline: the order of steps never changes. An agent decides its own next step. <code>buildLesson</code> gives a model three tools and up to six turns to write a short lesson:</p>
-
-<ul>
-  <li><strong><code>getWeakSpots</code></strong> folds your ledger into the items you keep missing. It's bound to your user ID on the server, so the model can't ask about anyone else.</li>
-  <li><strong><code>lookupCorpus</code></strong> returns a word's meanings and gender, or a grammar point's rule and examples.</li>
-  <li><strong><code>webSearch</code></strong> runs one Gemini call grounded with Google Search, at most twice per lesson.</li>
-</ul>
-
-<p>The web service starts it exactly like grading: <code>startFlow("buildLesson", [lesson.id], { idempotencyKey: lesson.id })</code>. Inside, the loop wraps every model turn and every tool call in a step:</p>
-
-<span class="file">apps/workflows/src/agent.ts (excerpt)</span>
-<pre><code>for (let turn = 1; turn &lt;= LIMITS.maxTurns; turn++) {
-  const final = turn === LIMITS.maxTurns;   // last turn: tools off, so it must answer
-  const reply = await step(`think-${turn}`,
-    (msgs) =&gt; model.next({ system: LESSON_SYSTEM, messages: msgs, tools: TOOLS, final }), [[...messages]]);
-  const calls = final ? [] : (reply.calls ?? []);
-  messages.push({ role: "model", text: reply.text, calls: reply.calls, raw: reply.raw });
-  if (!calls.length) return { markdown: cleanMarkdown(reply.text ?? ""), trace, model: model.name };
-
-  for (const [i, call] of calls.entries()) {
-    const out = await step(`tool-${turn}-${i + 1}-${call.name}`,
-      async (c, u) =&gt; { /* run the tool, count searches */ }, [call, usage]);
-    // ...hand the result back to the model on the next turn
-  }
-}</code></pre>
-
-<p>In the flow, <code>step</code> is <code>ctx.step</code> with retries. A run that fails on turn 4 resumes at turn 4 without paying again for turns 1 to 3, and model replies are kept verbatim in step results, so Gemini's thought signatures go back unchanged.</p>
-
-<div class="callout tip">
-  <span class="label">Tip</span>
-  <p>Make optional tools fail soft. When a search fails, return the error to the model as a tool result ("write the lesson without it") instead of throwing. A thrown error would use up the step's retries and then fail the whole lesson over a tool it didn't need.</p>
-</div>
-
-<p><strong>Expected:</strong> open <code>/lesson</code> and click <strong>Build me a lesson</strong>. The page shows the agent's trace (which tool it called on which turn) and then the lesson. With no AI keys, a scripted agent runs the same loop against your real ledger.</p>
-
-<figure class="tall">
-  <a href="images/lesson-agent.png"><img src="images/lesson-agent.png" alt="The /lesson page: the agent called getWeakSpots on turn 1 and lookupCorpus on turn 2, then wrote a lesson on casa, soy versus estoy, and comer" /></a>
-  <figcaption>A live run: two tool turns, no search needed, then the lesson. It cost $0.0016.</figcaption>
+<h4 id="five-answers-five-workflow-runs">2. Five answers, five workflow runs</h4>
+<p>Answer five cards as fast as you can, then open <code>dimelo-workflows</code> in the Render Dashboard. Each answer has its own <code>gradeAnswer</code> run, and they finish in a different order than you started them.</p>
+<figure class="shot" hidden data-img="images/workflow-runs.png">
+<img alt="Render Dashboard, five gradeAnswer runs finishing out of order">
+<figcaption>
+Five quick answers, five runs, each finishing in its own time.
+</figcaption>
 </figure>
-
-<h3>What Workflows gives an agent</h3>
-
-<table>
-  <thead><tr><th>Agent need</th><th>In <code>buildLesson</code></th></tr></thead>
-  <tbody>
-    <tr><td>Work off the request path</td><td>Started with an ID and an idempotency key. The page polls for the result.</td></tr>
-    <tr><td>Flaky model and tool calls</td><td>Every turn and every tool call is a step with its own retries.</td></tr>
-    <tr><td>State that survives failure</td><td>Persisted step results. A replay resumes at the failed turn.</td></tr>
-    <tr><td>A loop that always ends</td><td>Six turns at most, with tools switched off on the last one.</td></tr>
-    <tr><td>Bounded tools</td><td>Weak spots scoped to the caller, two searches at most, IDs validated against the corpus.</td></tr>
-    <tr><td>Cost control</td><td>The same daily budget guard as grading.</td></tr>
-    <tr><td>Untrusted output</td><td>Markdown only, stored append-only, escaped before rendering, with only https links allowed.</td></tr>
-  </tbody>
-</table>
-
-<h2 id="what-you-learned">What you learned</h2>
-
-<ul class="check">
-  <li>Keep model calls off the request path: save, start a flow with an ID, return.</li>
-  <li>Use idempotency keys and 429 backoff on the run API, and a pending-only guard on the final write.</li>
-  <li>Split a pipeline into steps so retries are per call and finished work is never paid for twice.</li>
-  <li>Run an agent the same way: every model turn and tool call is a step, with a hard turn limit and fail-soft optional tools.</li>
-  <li>Ship a keyless fake provider so a Blueprint deploys and demos from a fresh fork.</li>
-</ul>
-
-<h2 id="next-steps">Next steps</h2>
-
+<p>Starting a run from the web app is one call. It passes only the answer's ID, and a retried request with the same key gets the same run back, which helps prevent duplicate runs:</p>
+<pre><code>const { flowRunId } = await startFlow(&quot;gradeAnswer&quot;, [attempt.id], { idempotencyKey: attempt.id });</code></pre>
+<h4 id="inside-one-run-transcribe-grade-record">3. Inside one run: transcribe, grade, record</h4>
+<p>Open any run to see its steps. Each step's result is saved, so if recording fails, the retry doesn't pay for transcription again.</p>
+<pre><code>// apps/workflows/src/tasks.ts (simplified)
+export const gradeAnswer = flow({ name: &quot;gradeAnswer&quot;, timeoutSeconds: 120 }, async (ctx, attemptId) =&gt; {
+  const heard = await ctx.step(&quot;transcribe&quot;, transcribeAttempt, [attemptId], { retry: AI_RETRY });
+  const grade = await ctx.step(&quot;grade&quot;, gradeAttempt, [attemptId, heard], { retry: AI_RETRY });
+  return ctx.step(&quot;record&quot;, recordGrade, [attemptId, grade], { retry: DB_RETRY });
+});</code></pre>
+<figure class="shot" hidden data-img="images/flow-steps.png">
+<img alt="Render Dashboard, one gradeAnswer run showing its transcribe, grade and record steps">
+<figcaption>
+Each step shows its own attempts and saved result.
+</figcaption>
+</figure>
+<h4 id="an-agent-run-every-turn-is-a-step">4. An agent run: every turn is a step</h4>
+<p>Grading always runs the same three steps. The lesson builder is different: it's an agent. A model gets three tools (your weak spots, a word and grammar lookup, and web search) and up to six turns, and it decides for itself what to call. On Render Workflows, every model turn and tool call is its own step. You can watch the agent work in the Dashboard, and a failed run picks up at the turn where it stopped.</p>
+<figure class="shot" hidden data-img="images/agent-run.png">
+<img alt="Render Dashboard, a buildLesson run with its think and tool steps">
+<figcaption>
+The agent's turns and tool calls, step by step.
+</figcaption>
+</figure>
+<figure class="shot" hidden data-img="images/lesson-agent.png">
+<img alt="The /lesson page: the agent called getWeakSpots on turn 1 and lookupCorpus on turn 2, then wrote a lesson on casa, soy versus estoy, and comer">
+<figcaption>
+A live run: two tool turns, then the lesson. It cost $0.0016.
+</figcaption>
+</figure>
+<h3 id="use-cases">Use cases</h3>
 <ul>
-  <li><strong>Switch to real grading:</strong> set <code>AI_PROVIDER=gemini</code> and <code>GEMINI_API_KEY</code> on <code>dimelo-workflows</code> (its Environment tab), and <code>AI_PROVIDER=gemini</code> on the <code>dimelo-ai</code> group for the web service. Expected: real transcripts, stopped for the day at <code>AI_DAILY_BUDGET_USD</code>.</li>
-  <li><strong>Stream run events</strong> to the browser with the SDK's <code>taskRunEvents</code> instead of polling.</li>
-  <li><strong>Give the agent a sandbox:</strong> a tool that runs model-written code is the next step for an agent template, and it isn't covered here.</li>
-  <li><strong>Add a nightly Cron Job</strong> that starts <code>generateCards</code>, since Workflows have no built-in schedule.</li>
-  <li><strong>Hand it to a coding agent:</strong> the repo ships an <a href="https://github.com/taylorhayduk/dimelo/blob/main/llms.txt"><code>llms.txt</code></a> map and a <a href="https://github.com/taylorhayduk/dimelo/blob/main/skills/render-async-judge/SKILL.md"><code>render-async-judge</code> agent skill</a> that adds this pattern to any Node app on Render.</li>
+<li>A language teacher prototypes spoken homework that gets graded in the background</li>
+<li>A developer learns Render Workflows from a working app instead of a hello-world</li>
+<li>A product team adds "act now, AI checks later" to an existing app</li>
+<li>An AI engineer runs a tool-using agent with saved steps and retries, without building a job queue</li>
 </ul>
-
-<div class="actions">
-  <a class="button" href="feedback.html">Read how it went: my feedback →</a>
-</div>
-
-</div>
-</main>
-
-<footer>
-  <div class="wrap">
-    Built and deployed on Render: a Web Service, Workflows, Postgres and two Static Sites, from one <code>render.yaml</code>. Written in <a href="https://github.com/taylorhayduk/dimelo/blob/main/apps/writeup/STYLE.md">the Taylor style</a>.
-  </div>
-</footer>
-</body>
-</html>
+<h3 id="next-steps">Next steps</h3>
+<ol type="1">
+<li><strong>Deploy to Render.</strong> Click the button and paste a Render API key when asked. You should see the database, web service, workflow service and a static site go live.</li>
+<li><strong>Answer five cards quickly.</strong> Open <code>dimelo-web</code>, sign up and practice. You should see each card's grade land a moment later, sometimes out of order.</li>
+<li><strong>Watch the runs.</strong> Open <code>dimelo-workflows</code> in the Dashboard. You should see one <code>gradeAnswer</code> run per answer, each with three completed steps.</li>
+<li><strong>Build a lesson.</strong> Open <code>/lesson</code> and click <strong>Build me a lesson</strong>. You should see the agent's tool calls, then a short lesson, and a <code>buildLesson</code> run in the Dashboard.</li>
+<li><strong>Switch to real AI.</strong> Set <code>AI_PROVIDER=gemini</code> and <code>GEMINI_API_KEY</code> on <code>dimelo-workflows</code>, and <code>AI_PROVIDER=gemini</code> on the <code>dimelo-ai</code> group. You should see real transcripts and grades, capped by the daily budget.</li>
+</ol>
+</article></main><main id="feedback" data-title="Feedback for Render"><article><small>Developer experience</small><h1>Feedback for Render</h1><p><strong>I loved building on Render.</strong> In a few hours, spread across a few days, I went from an empty repo to a live app with a web service, a workflow, Postgres and a static site, all from one Blueprint. Render Workflows was exactly the right tool for "act now, grade later": I wrote three steps, called <code>startFlow</code>, and Render took care of the queues and workers. Knowing those concepts helped, but I never had to build or run them.</p>
+<p>Here are the few places I got stuck, and one thing I wish more people knew about.</p>
+<h3 id="where-i-got-stuck">Where I got stuck</h3>
+<ol type="1">
+<li><strong>Connecting my web app to my workflow took a hand-made key.</strong> The web service starts workflow runs, so I had to create a personal, account-wide API key and paste it in. The Blueprint already knows both services exist. Let it generate a key scoped to just that, the way <code>fromDatabase</code> hands over a connection string.</li>
+<li><strong>Workflows are amazing. I just wish I could test flows locally.</strong> The local dev server runs tasks but not flows. So a small mistake in my flow, one database read outside a step, passed local dev and tests, then failed on its first run on Render. Running flows in <code>render workflows dev</code> would catch that before deploy.</li>
+<li><strong>The environment group page hid my workflow.</strong> Its Linked Services list showed only the web service, so I spent half an hour fixing a link that already existed.</li>
+<li><strong>Saving the environment group didn't redeploy the workflow.</strong> The web service picked up the new value right away. The workflow kept the old one until I deployed it by hand.</li>
+</ol>
+<h3 id="the-render-mcp-server-was-a-huge-help">The Render MCP server was a huge help</h3>
+<p>The <a href="https://render.com/docs/mcp-server">Render MCP server</a> was one of the most helpful parts of the build. With it connected, my coding agent could see my services, deploys and logs in the same conversation where we were writing the code, so I rarely had to copy anything out of the Dashboard. It's easy to miss today, and I think new users would get a lot out of seeing it right next to the Deploy button.</p>
+</article></main><main id="contact" data-title="Contact"><article><small>Contact</small><h1>Let's talk</h1><p>The best way to reach me is email: <strong><a href="mailto:taylorhayduk@gmail.com">taylorhayduk@gmail.com</a></strong>.</p>
+<p>If you'd like to see more first:</p>
+<ul>
+<li><a href="#dimelo">Dímelo on Render</a> — what I built and how</li>
+<li><a href="#feedback">Feedback for Render</a> — what I found while building it</li>
+<li><a href="https://github.com/taylorhayduk/dimelo">The code on GitHub</a></li>
+<li><a href="https://linkedin.com/in/taylorhayduk">LinkedIn</a></li>
+</ul>
+<p>Taylor Hayduk · Atlanta, GA</p>
+</article></main><footer>Taylor Hayduk · Atlanta, GA<a href="#contact">Contact ↗</a></footer><script>document.querySelectorAll('pre').forEach(p=>{const b=document.createElement('button');b.textContent='Copy';b.onclick=async()=>{try{await navigator.clipboard.writeText(p.querySelector('code').textContent);b.textContent='Copied'}catch{let r=document.createRange();r.selectNodeContents(p.querySelector('code'));getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Selected'}setTimeout(()=>b.textContent='Copy',1600)};p.prepend(b)})
+document.querySelectorAll('[data-img]').forEach(f=>{let im=f.querySelector('img');im.onload=()=>f.hidden=false;im.src=f.dataset.img})
+function route(){let page=location.hash.slice(1)||'home';if(!document.getElementById(page)||document.getElementById(page).tagName!='MAIN')page=(document.getElementById(page)?.closest('main')||{id:'home'}).id;document.querySelectorAll('main').forEach(m=>{m.hidden=m.id!==page;if(!m.hidden)document.title=m.dataset.title+' | Taylor Hayduk'});document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.hash=='#'+page?'page':'false'));const t=document.getElementById(location.hash.slice(1));t&&t.tagName!='MAIN'?t.scrollIntoView():window.scrollTo(0,0)}window.addEventListener('hashchange',route);route();
+const tau=Math.PI*2,C=Math.cos,S=Math.sin,city=document.querySelector('#city')
+let angle=0,day=0,out='',seed=1,train=2.02
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+const n=x=>Math.round(x*10)/10
+function mix(a,b,t=day){return '#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('')}
+function path(ps,f,s='none',w=1){out+='<path d="M'+ps.map(p=>n(p[0])+','+n(p[1])).join('L')+(f=='none'?'':'Z')+'" fill="'+f+'"'+(s=='none'?'':' stroke="'+s+'" stroke-width="'+w+'"')+'/>'}
+function line(p,q,s,w){path([p,q],'none',s,w)}
+function dot(x,y,r,f,h=r){if(f.length==9)f=f.slice(0,7)+'" opacity="'+parseInt(f.slice(7),16)/255;out+='<ellipse cx="'+n(x)+'" cy="'+n(y)+'" rx="'+n(r)+'" ry="'+n(h)+'" fill="'+f+'"/>'}
+function bulb(x,y,r=2,f='#ffe49a'){out+='<g class="atl-spark atl-phase'+Math.floor(rand()*4)+'">';dot(x,y,r*2.6,f+'33');dot(x,y,r,f);out+='</g>'}
+function star(x,y,r){path(Array.from({length:10},(_,i)=>[x+S(i*tau/10)*r*(i%2?.44:1),y-C(i*tau/10)*r*(i%2?.44:1)]),'#ffdb6b','#fff0a8',1.4)}
+let snow,ice,shade,gold='#f4b657',dark='#16293d',red='#c32e31'
+function base(x,z){return [400+x*C(angle)-z*S(angle),450+.47*(z*C(angle)+x*S(angle))]}
+function box(x,y,w,d,h,a,color,rows=0,cols=3,roof=false){
+ const u=C(a),v=S(a),p=(i,j,k)=>[x+i*u-j*v,y+.47*(i*v+j*u)-k]
+ for(let side of [0,1]){
+ const b=side?w/2*Math.sign(v):d/2*Math.sign(u),m=(side?d:w)/2
+ const pt=(i,k)=>side?p(b,i,k):p(i,b,k)
+ path([pt(-m,0),pt(m,0),pt(m,h),pt(-m,h)],mix(color,dark,side?.38:.05))
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+ let l=-m+(i+.2)*2*m/cols,r=l+1.18*m/cols,k=h*(j+.36)/rows,t=k+.41*h/rows
+ let f=rand()<.47?mix('#ffcf78','#bbdcdf'):mix('#233b53','#52819a')
+ path([pt(l,k),pt(r,k),pt(r,t),pt(l,t)],f)
+ }
+ if(roof&&side)path([pt(-m,h),pt(m,h),pt(0,h+20)],color)
+ }
+ if(roof){for(let i of [-1,1])path([p(-w/2,i*d/2,h),p(w/2,i*d/2,h),p(w/2,0,h+20),p(-w/2,0,h+20)],i*u>0?snow:ice,dark,1)}
+ else path([p(-w/2,-d/2,h),p(w/2,-d/2,h),p(w/2,d/2,h),p(-w/2,d/2,h)],ice)
+}
+function pine(x,y,h,lit){
+ let w=h*.29
+ line([x,y],[x,y-h*.3],'#694237',w*.32)
+ for(let i=0;i<4;i++){
+ let b=y-h*(.11+i*.18),r=w*(1-i*.15),t=b-h*.35
+ path([[x-r,b],[x,t],[x+r,b],[x,b+r*.26]],i%2?'#0d5551':'#11635b')
+ path([[x-r,b],[x,t],[x,b+r*.26]],'#0b393e')
+ path([[x-r*.79,b-h*.073],[x,t],[x+r*.79,b-h*.073],[x+r*.35,b-h*.094],[x,b-h*.044],[x-r*.27,b-h*.088]],snow)
+ if(lit){for(let j=-4;j<=4;j++)bulb(x+j*r*.21,b+r*.12-j*j*.31,2.45,['#ff5950','#ffdf76','#fffbd1','#69e7fc'][(j+4+i)%4])}
+ }
+ if(lit){dot(x,y-h,23,'#ffbd4533');star(x,y-h,14)}
+}
+function scene(){
+ seed=12;out='';snow=mix('#e3efff','#ffffff');ice=mix('#95b5d5','#c3e3f4');shade=mix('#769bbe','#9dcce1')
+ for(let [h,r,f] of [[38,361,'#091826'],[32,366,'#c28a48'],[28,367,'#643427'],[12,367,'#bc7843'],[9,368,shade],[0,368,ice],[0,364,snow]])dot(400,450+h,r,f,r*.47)
+ for(let i=0;i<44;i++)bulb(400+366*C(i*Math.PI/43),470+172*S(i*Math.PI/43),2.1)
+ let objs=[]
+ function add(x,z,w,fn){let [a,b]=base(x,z);dot(a-6,b,w,shade+'99',w*.38);objs.push([b,()=>fn(a,b)])}
+ for(let i=0;i<38;i++){
+ let a=i*tau/38,r=258+rand()*26,h=33+rand()*47
+ if(S(a)>.6&&i%3)continue
+ add(r*C(a),r*S(a),17,(x,y)=>pine(x,y,h,false))
+ }
+ let towers=[[-175,-96,46,113],[-125,-155,54,165],[-43,-185,48,198],[62,-168,57,167],[147,-134,46,128],[198,-60,42,94],[-107,-64,59,224],[-21,-84,65,280],[72,-65,55,223],[137,-32,50,143],[-70,14,54,106],[19,18,44,128],[94,18,47,100]]
+ towers.forEach(([a,b,w,h],i)=>add(a,b,w,(x,y)=>{
+ let color=mix(['#385370','#243951','#495771','#725053'][i%4],'#96b6c5')
+ if(i===8){
+ for(let k=0;k<h;k+=10){dot(x,y-k,28,color,12);for(let j=-4;j<=4;j++){let X=x+6*j,Y=y-k+11*C(j*.27);line([X,Y],[X,Y-5],rand()<.4?gold:dark,3)}}
+ dot(x,y-h,32,dark,14);dot(x,y-h-5,32,gold,14);dot(x,y-h-8,32,ice,14);return}
+ box(x,y,w,w*.86,h,angle,color,Math.floor(h/13),5)
+ if(i===7){
+ for(let j=0;j<3;j++)box(x,y-h-13*j,60-9*j,52-9*j,14,angle,'#a16e50',1,5)
+ let Y=y-h-39
+ for(let j=-3;j<=3;j++)line([x+j*8,Y+8-Math.abs(j)*3],[x,Y-54],gold,2.5)
+ line([x,Y-48],[x,Y-72],snow,2);bulb(x,Y-72,3,'#ff5841')
+ }else if(i===6||i===9){
+ path([[x-w*.65,y-h],[x,y-h-48],[x+w*.65,y-h],[x,y-h+15]],'#407585',gold,2)
+ line([x,y-h+14],[x,y-h-48],gold,2)
+ }else box(x,y-h,22,21,10,angle,dark)
+ }))
+ add(-166,78,40,(x,y)=>{
+ let u=C(angle-.42),v=.47*S(angle-.42),p=a=>[x+64*C(a)*u,y-82+64*(S(a)+v*C(a))]
+ for(let j of [-1,1])line([x+j*30,y],[x,y-82],dark,6)
+ for(let i=0;i<28;i++){let a=i*tau/28,q=p(a);line([x,y-82],q,'#6587a4',1.7);line(q,p(a+tau/28),'#faab56',4);dot(...q,5,red);bulb(...q,2.6)}
+ dot(x,y-82,11,dark);star(x,y-82,8)
+ })
+ for(let [a,b,c] of [[-209,-17,red],[-117,160,'#ab473c'],[-54,212,'#377681'],[30,228,red],[123,166,'#b97038'],[188,98,red],[215,18,'#32716a']]){
+ add(a,b,37,(x,y)=>{box(x,y,53,36,32,angle,c,1,3,true);for(let j=-2;j<=2;j++)bulb(x+j*11,y-31+Math.abs(j)*1.6,1.8)})
+ }
+ add(19,112,52,(x,y)=>pine(x,y,172,true))
+ for(let i=0;i<160;i++){let a=tau*i/160;line([400+304*C(a),450+143*S(a)],[400+346*C(a),450+163*S(a)],'#765444',5)}
+ for(let r of [313,337])out+='<ellipse cx="400" cy="450" rx="'+r+'" ry="'+r*.47+'" fill="none" stroke="#364253" stroke-width="4"/>'
+ document.querySelector('#ground').innerHTML=out;out=''
+ for(let o of objs.sort((a,b)=>a[0]-b[0]))o[1]()
+ city.innerHTML=out;cars()
+}
+function cars(){
+ let list=[]
+ for(let i=0;i<5;i++){
+ let a=train+angle-i*.209,x=400+325*C(a),y=450+152.75*S(a),rot=a+Math.PI/2
+ out='';seed=432
+ for(let j of [-21,19]){let X=x+j*C(rot),Y=y+j*S(rot)*.47;dot(X,Y-6,8,dark);dot(X,Y-6,4,gold)}
+ box(x,y-9,62,24,8,rot,red)
+ if(i){box(x,y-17,59,25,25,rot,i%2?'#18171c':'#6444d5',0,4);box(x,y-42,62,27,4,rot,dark)}
+ else{
+ let X=x-16*C(rot),Y=y-16*S(rot)*.47
+ box(x,y-17,55,22,17,rot,'#b12121');box(X,Y-29,24,25,21,rot,red,1,1);box(X,Y-50,29,29,5,rot,dark)
+ X=x+16*C(rot);Y=y+16*S(rot)*.47;line([X,Y-34],[X,Y-53],dark,10);dot(X,Y-53,9,dark,4)
+ bulb(x+29*C(rot),y+29*S(rot)*.47-25,5,'#fff8ab')
+ for(let j=0;j<5;j++)dot(X-j*5*C(rot)+4*S(60*train+j),Y-66-j*12+3*C(50*train+j),6+j*2,'#ffffff66')
+ }
+ let u=C(rot),v=.47*S(rot),sign=Math.sign(u),tx=x-sign*(i?12.5:11)*S(rot),ty=y+Math.abs(u)*.47*(i?12.5:11)-(i?29:25)
+ if(Math.abs(u)>.18)out+='<g transform="matrix('+Math.abs(u)+' '+(v*sign)+' 0 1 '+tx+' '+ty+')"><path fill="white" transform="translate('+(i?'-25 -7':'-6 -6')+') scale('+(i?.56:.5)+')" d="M18.263.007c-3.121-.147-5.744 2.109-6.192 5.082c-.018.138-.045.272-.067.405c-.696 3.703-3.936 6.507-7.827 6.507a7.9 7.9 0 0 1-3.825-.979a.202.202 0 0 0-.302.178V24H12v-8.999c0-1.656 1.338-3 2.987-3h2.988c3.382 0 6.103-2.817 5.97-6.244c-.12-3.084-2.61-5.603-5.682-5.75"/>'+(i?'<text x="-9" y="4" font-family="Arial" font-size="10" font-weight="bold" fill="white">Render</text>':'')+'</g>'
+ list.push({y,out})
+ }
+ for(let id of ['front','back'])document.getElementById(id).innerHTML=list.filter(o=>(o.y>=450)==(id=='front')).sort((a,b)=>a.y-b.y).map(o=>o.out).join('')
+}
+scene()
+const $=id=>document.getElementById(id),model=$('model'),sky=document.querySelector('.sky')
+let stars=''
+for(let i=0;i<185;i++){let k=i%14===0?'em':'i',r=rand()*2+.5;stars+='<'+k+' class="atl-spark atl-phase'+i%4+'" style="left:'+rand()*100+'%;top:'+rand()*100+'%;width:'+r+'px;height:'+r+'px;font-size:'+Math.floor(10+rand()*14)+'px">'+(k=='em'?'✦':'')+'</'+k+'>'}
+$('stars').innerHTML=stars
+let paused=matchMedia('(prefers-reduced-motion: reduce)').matches,last=0,drag=null,dirty=false
+function update(){sky.classList.toggle('paused',paused);$('play').textContent=paused?'▶':'Ⅱ';$('play').setAttribute('aria-label',paused?'Play animation':'Pause animation')}
+update();$('play').onclick=()=>{paused=!paused;update()}
+function turn(d){angle+=d;dirty=true}
+$('left').onclick=()=>turn(-tau/12);$('right').onclick=()=>turn(tau/12)
+model.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();turn(e.key=='ArrowLeft'?-.2:.2)}}
+model.onpointerdown=e=>{drag=[e.clientX,angle];model.setPointerCapture(e.pointerId)}
+model.onpointermove=e=>{if(drag){angle=drag[1]-(e.clientX-drag[0])*5/model.clientWidth;dirty=true}}
+model.onlostpointercapture=model.onpointercancel=model.onpointerup=()=>drag=null
+$('time').oninput=e=>{
+ day=e.target.value/100;dirty=true
+ for(let [key,a,b] of [['top','#071329','#7dc6ed'],['bottom','#1b4262','#e4f3fb'],['haze','#245577','#c6e7f5']])sky.style.setProperty('--'+key,mix(a,b))
+ sky.style.setProperty('--ink',day>.46?'#08182b':'#fff7e6');sky.style.setProperty('--accent',day>.46?'#09233d':'#ffcf82');$('stars').style.opacity=1-day
+}
+function frame(t){
+ if(dirty){scene();dirty=false}
+ else if(!paused&&t-last>=45&&sky.getBoundingClientRect().bottom>0){train+=Math.min(t-last,80)*.00025;last=t;cars()}
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script></body></html>
